@@ -10,6 +10,8 @@ WebSocket protocol:
     - Text frame: '{"type": "end"}' to signal end of audio
 
   Server -> Client:
+    - '{"type": "live", "text": "..."}' (live mic only: spoken text, sent as each utterance
+      is transcribed, until it appears in transcript_turns)
     - '{"type": "interim", "chunk": N, "transcript": "...", "state": {...}, "transcript_turns": [...]}'
     - '{"type": "final", "run_id": "...", "result": {..., "transcript_turns": [...]}}'
     - '{"type": "error", "message": "..."}'
@@ -51,6 +53,7 @@ class Session:
         settings: Settings,
         llm_client: LLMClient,
         source: str = "live",
+        language: str | None = None,
     ) -> None:
         """
         source: "live" (default) for a live mic recording — audio arrives paced
@@ -79,7 +82,7 @@ class Session:
         )
         self.stt = create_stt(
             api_key=settings.sarvam_api_key,
-            language=settings.sarvam_language,
+            language=language or settings.sarvam_language,
             model=settings.sarvam_model,
             sample_rate=settings.sample_rate,
             channels=settings.channels,
@@ -91,6 +94,7 @@ class Session:
             prompt_version=settings.prompt_version,
         )
         self.state = MedicalState()
+        self._documenting_text = ""  # transcript currently being turned into notes
         self.transcript_turns: list[dict[str, Any]] = []
         self.usage: dict[str, Any] = {
             "provider": settings.llm_provider,
@@ -116,7 +120,7 @@ class Session:
                 "overlap_seconds": settings.overlap_seconds,
                 "sample_rate": settings.sample_rate,
                 "sarvam_model": settings.sarvam_model,
-                "sarvam_language": settings.sarvam_language,
+                "sarvam_language": language or settings.sarvam_language,
             },
         )
 
@@ -135,7 +139,7 @@ class Session:
         # Open the persistent streaming STT connection for this session's lifetime.
         # Batch STT (file uploads) has no persistent connection to open.
         if self.is_streaming_stt:
-            await self.stt.connect()
+            await self.stt.connect(on_transcript=self._send_live)
             self._record_stt_usage()
 
         # Chunk processing happens in a background task so audio ingestion is never blocked
@@ -200,6 +204,8 @@ class Session:
                     control = json.loads(message["text"])
                     if control.get("type") == "end":
                         logger.info("[run=%s] Received end signal from client", self.run_id)
+                        if self.is_streaming_stt:
+                            await self.stt.finish()
                         flush_result = self.buffer.flush()
                         if flush_result is not None:
                             chunk_index, chunk_bytes = flush_result
@@ -242,10 +248,10 @@ class Session:
         await self._send_status(f"Processing chunk {chunk_index}...")
 
         # 1. STT — retrieve the native-language transcript for this window.
-        #    Streaming (live mic): flush the persistent connection.
+        #    Streaming (live mic): take the utterances received since the last chunk.
         #    Batch (upload): one-shot REST call on this chunk's raw bytes.
         if self.is_streaming_stt:
-            transcript = await self.stt.flush_and_get_transcript()
+            transcript = self._documenting_text = self.stt.take_transcript()
         else:
             transcript = await self.stt.transcribe(chunk_bytes or b"")
             self._record_stt_usage()
@@ -298,6 +304,9 @@ class Session:
 
         # 7. Send interim update to client
         await self._send_interim(chunk_index, transcript, updated_state, self.transcript_turns)
+        if self.is_streaming_stt:
+            self._documenting_text = ""
+            await self._send_live()
 
     # ------------------------------------------------------------------
     # Finalize
@@ -352,6 +361,11 @@ class Session:
             "transcript_turns": transcript_turns,
             "usage": self._usage_snapshot(),
         })
+
+    async def _send_live(self) -> None:
+        """Send the raw transcript not yet shown as structured turns."""
+        text = f"{self._documenting_text} {self.stt.pending_transcript}".strip()
+        await self._send_json({"type": "live", "run_id": self.run_id, "text": text})
 
     async def _send_final(self, result: dict[str, Any]) -> None:
         await self._send_json({

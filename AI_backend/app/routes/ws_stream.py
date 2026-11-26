@@ -38,11 +38,15 @@ async def stream_audio(websocket: WebSocket) -> None:
         file sent far faster than real time — uses batch REST STT instead,
         since the streaming API cannot keep up with non-real-time-paced audio.
 
+      - lang: spoken language for live STT, e.g. "hi-IN", "gu-IN", "en-IN" or
+        "unknown" (auto-detect). Defaults to SARVAM_LANGUAGE.
+
     Client sends:
       - Binary frames: raw PCM16 audio at the configured sample rate
       - Text frame: {"type": "end"} to signal end of audio
 
     Server sends:
+      - {"type": "live",    "text": "..."} — spoken text as it is transcribed (live mic)
       - {"type": "status",  "message": "..."} — progress updates
       - {"type": "interim", "chunk": N, "transcript": "...", "state": {...}}
       - {"type": "final",   "run_id": "...", "result": {...}}
@@ -50,6 +54,7 @@ async def stream_audio(websocket: WebSocket) -> None:
     """
     await websocket.accept()
     source = websocket.query_params.get("source", "live")
+    language = websocket.query_params.get("lang")
     logger.info("WebSocket connection accepted (source=%s)", source)
 
     client = _llm_client
@@ -63,6 +68,7 @@ async def stream_audio(websocket: WebSocket) -> None:
         settings=settings,
         llm_client=client,
         source=source,
+        language=language,
     )
 
     try:

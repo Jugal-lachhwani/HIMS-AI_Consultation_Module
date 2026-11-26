@@ -49,7 +49,7 @@ sequenceDiagram
     participant L as LLM
     B->>S: binary PCM frames (mic, tab audio or uploaded file)
     loop every CHUNK_SECONDS (default 120s, 10s overlap)
-        S->>T: flush audio window
+        S->>T: take utterances received so far
         T-->>S: raw transcript (any language)
         S->>L: translate + structure into English Doctor/Patient turns
         L-->>S: new turns
@@ -58,7 +58,7 @@ sequenceDiagram
         S-->>B: interim {state, transcript_turns}
     end
     B->>S: {"type":"end"}
-    S->>S: flush tail, validate against ClinicalExtraction
+    S->>S: flush last utterance, validate against ClinicalExtraction
     S->>L: drug-interaction check on final medication list
     S-->>B: final {validated note, interactions}
 ```

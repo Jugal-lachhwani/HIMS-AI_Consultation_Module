@@ -807,9 +807,8 @@
   }
 
   function setInterimText(text) {
-    transcriptLive.innerHTML = text
-      ? '<span class="transcript-speaker text-[var(--primary)]">Doctor:</span> ' + escapeHtml(text) + '<span class="transcript-cursor">▍</span>'
-      : '<span class="transcript-cursor">▍</span>';
+    if (text) transcriptPlaceholder.classList.add('hidden');
+    transcriptLive.innerHTML = escapeHtml(text || '') + '<span class="transcript-cursor">▍</span>';
     transcriptBox.scrollTop = transcriptBox.scrollHeight;
   }
 
@@ -922,7 +921,12 @@
     }
   }
 
+  function handleWsLive(data) {
+    setInterimText(data.text);
+  }
+
   function handleWsFinal(data) {
+    transcriptLive.innerHTML = '';
     renderUsage(data.usage || (data.result && data.result._usage));
     if (data.result) {
       if (data.result.transcript_turns) renderTranscriptTurns(data.result.transcript_turns);
@@ -993,8 +997,11 @@
     if (googleMeetStream) audioMixer.addSource('google-meet', googleMeetStream);
     if (audioCtx.state === 'suspended') await audioCtx.resume();
 
-    wsSession = HimsWsStream.createSession(aiWsUrl, {
+    var liveUrl = new URL(aiWsUrl);
+    liveUrl.searchParams.set('lang', langSelect.value);
+    wsSession = HimsWsStream.createSession(liveUrl.toString(), {
       onStatus: handleWsStatus,
+      onLive: handleWsLive,
       onInterim: handleWsInterim,
       onFinal: handleWsFinal,
       onError: handleWsError,

@@ -20,6 +20,7 @@ Server to client:
 
 ```jsonc
 {"type": "status",  "message": "..."}
+{"type": "live", "text": "..."}        // live mic: spoken text, sent after each utterance
 {"type": "interim", "chunk": 2, "transcript": "...", "state": {...}, "transcript_turns": [...]}
 {"type": "final",   "run_id": "20260725_125924_6cd5a0", "result": {...}}   // validated ClinicalExtraction
 {"type": "error",   "message": "..."}

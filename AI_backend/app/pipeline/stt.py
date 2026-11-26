@@ -28,7 +28,8 @@ except ModuleNotFoundError:
 import base64
 import contextlib
 import logging
-from typing import Protocol
+import time
+from typing import Awaitable, Callable, Protocol
 
 import httpx
 from sarvamai import AsyncSarvamAI
@@ -275,21 +276,17 @@ class SarvamStreamingSTT:
 
     Unlike SarvamSTT (REST, one call per full chunk), audio is forwarded to a
     single persistent connection continuously as it arrives (send_audio, one
-    call per incoming frame), and the accumulated transcript for a chunk
-    window is retrieved on demand (flush_and_get_transcript) — this is what
-    makes STT itself real-time rather than "batch after a 120s wait."
+    call per incoming frame). A background reader collects each transcribed
+    utterance as soon as Sarvam sends it; take_transcript() hands the collected
+    text to the documentation step at each chunk boundary.
 
-    Protocol details below were verified against the real API, not just docs:
+    Protocol details verified against the real API:
     - Per-message audio must be exactly 16kHz (confirmed via a live rejection
       at 24kHz) — so every frame is resampled from settings.sample_rate (e.g.
       24000) down to 16000 with audioop.ratecv, threading `state` across
       calls for glitch-free continuity at buffer boundaries.
-    - flush() + recv() returns only the transcript for audio sent since the
-      *previous* flush (or connection start) — not cumulative — confirmed by
-      flushing two consecutive halves of the same recording and checking the
-      second transcript picked up exactly where the first left off. This
-      maps directly onto our existing CHUNK_SECONDS boundary with no extra
-      bookkeeping needed.
+    - Sarvam sends one "data" message per utterance, whenever it detects a
+      pause, without being asked. flush() only forces out the unfinished one.
     """
 
     def __init__(
@@ -310,14 +307,22 @@ class SarvamStreamingSTT:
         self._exit_stack: contextlib.AsyncExitStack | None = None
         self._ws = None
         self._resample_state = None  # threaded across send_audio() calls
+        self._reader: asyncio.Task | None = None
+        self._segments: list[str] = []
+        self._last_received = 0.0
+        self._on_transcript: Callable[[], Awaitable[None]] | None = None
 
         logger.info(
             "SarvamStreamingSTT initialized: model=%s language=%s sample_rate=%d",
             model, language, sample_rate,
         )
 
-    async def connect(self) -> None:
-        """Open the persistent streaming connection for this session."""
+    async def connect(self, on_transcript: Callable[[], Awaitable[None]] | None = None) -> None:
+        """
+        Open the persistent streaming connection for this session.
+        on_transcript is awaited each time a new utterance is transcribed.
+        """
+        self._on_transcript = on_transcript
         self._exit_stack = contextlib.AsyncExitStack()
         self._ws = await self._exit_stack.enter_async_context(
             self._client.speech_to_text_streaming.connect(
@@ -325,6 +330,7 @@ class SarvamStreamingSTT:
                 model=self.model,
             )
         )
+        self._reader = asyncio.create_task(self._read_transcripts())
         logger.info("SarvamStreamingSTT: connection opened")
 
     async def send_audio(self, pcm_bytes: bytes) -> None:
@@ -347,57 +353,62 @@ class SarvamStreamingSTT:
         except Exception as exc:
             logger.warning("SarvamStreamingSTT: send_audio failed: %s", exc)
 
-    async def flush_and_get_transcript(self, timeout: float = 45.0) -> str:
+    async def _read_transcripts(self) -> None:
         """
-        Signal end-of-window and return the transcript accumulated since the
-        previous flush. Returns "" on timeout/error (never raises — matches
-        the graceful-degradation contract of every other STT path).
+        Read the connection for the whole session. Sarvam sends one message per
+        utterance, as soon as the speaker pauses, so every message must be
+        collected as it arrives.
+        """
+        try:
+            while True:
+                msg = await self._ws.recv()
+                if msg.type == "error":
+                    logger.warning("SarvamStreamingSTT: server error: %s", msg.data)
+                if msg.type != "data":
+                    continue
+                transcript = (getattr(msg.data, "transcript", "") or "").strip()
+                if not transcript:
+                    continue
+                self._segments.append(transcript)
+                self._last_received = time.monotonic()
+                if self._on_transcript is not None:
+                    await self._on_transcript()
+        except Exception as exc:
+            logger.info("SarvamStreamingSTT: reader stopped: %s", exc)
 
-        `flush()` itself is bounded by this same deadline — if audio arrived
-        much faster than real time (e.g. a fast file upload), Sarvam's server
-        may still be catching up on a transcription backlog when flush() is
-        called, and without a timeout here that await can hang for minutes,
-        stalling the whole session until the outer watchdog kills it. Bounding
-        it means a single slow window degrades to an empty transcript instead
-        of hanging the pipeline.
+    @property
+    def pending_transcript(self) -> str:
+        """Text received but not yet taken for documentation."""
+        return " ".join(self._segments)
+
+    def take_transcript(self) -> str:
+        """Return everything received since the previous call."""
+        transcript = self.pending_transcript
+        self._segments.clear()
+        return transcript
+
+    async def finish(self, quiet_seconds: float = 2.0, timeout: float = 15.0) -> None:
+        """
+        End of recording: flush the unfinished utterance, then wait until no
+        further transcript has arrived for quiet_seconds.
         """
         if self._ws is None:
-            return ""
-
-        deadline = asyncio.get_event_loop().time() + timeout
-
+            return
         try:
-            await asyncio.wait_for(self._ws.flush(), timeout=timeout)
-        except asyncio.TimeoutError:
-            logger.warning("SarvamStreamingSTT: flush() timed out (backlog too large?)")
-            return ""
+            await self._ws.flush()
         except Exception as exc:
             logger.warning("SarvamStreamingSTT: flush failed: %s", exc)
-            return ""
-
-        while True:
-            remaining = deadline - asyncio.get_event_loop().time()
-            if remaining <= 0:
-                logger.warning("SarvamStreamingSTT: timed out waiting for flushed transcript")
-                return ""
-            try:
-                msg = await asyncio.wait_for(self._ws.recv(), timeout=remaining)
-            except (asyncio.TimeoutError, Exception) as exc:
-                if isinstance(exc, asyncio.TimeoutError):
-                    logger.warning("SarvamStreamingSTT: timed out waiting for flushed transcript")
-                else:
-                    logger.warning("SarvamStreamingSTT: recv failed: %s", exc)
-                return ""
-
-            if msg.type == "data":
-                transcript = getattr(msg.data, "transcript", "") or ""
-                return transcript.strip()
-            if msg.type == "error":
-                logger.warning("SarvamStreamingSTT: server error: %s", msg.data)
-                return ""
-            # "events" (VAD signals) — keep waiting for the actual transcript
+            return
+        started = self._last_received = time.monotonic()
+        while time.monotonic() - started < timeout:
+            if time.monotonic() - self._last_received >= quiet_seconds:
+                return
+            await asyncio.sleep(0.1)
 
     async def close(self) -> None:
+        if self._reader is not None:
+            self._reader.cancel()
+            self._reader = None
         if self._exit_stack is not None:
             try:
                 await self._exit_stack.aclose()

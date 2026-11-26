@@ -127,6 +127,9 @@
         case 'status':
           if (callbacks.onStatus) callbacks.onStatus(data);
           break;
+        case 'live':
+          if (callbacks.onLive) callbacks.onLive(data);
+          break;
         case 'interim':
           if (callbacks.onInterim) callbacks.onInterim(data);
           break;

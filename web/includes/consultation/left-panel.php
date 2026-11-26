@@ -22,6 +22,7 @@
     <div class="flex items-center gap-2 mb-5">
       <label for="rec-lang" class="text-[11px] text-[var(--text-muted)] shrink-0">Speaking in</label>
       <select id="rec-lang" class="field-input py-1.5 text-xs">
+        <option value="unknown">Auto-detect</option>
         <option value="en-IN">English</option>
         <option value="hi-IN">Hindi</option>
         <option value="gu-IN">Gujarati</option>

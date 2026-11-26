@@ -113,7 +113,11 @@ class LLMClient:
         json_mode: bool = True,
     ) -> tuple[str, dict[str, float]]:
         """
-        Make a streaming LLM call and return the full response text + timing metrics.
+        Make an LLM call and return the full response text + timing metrics.
+
+        The response is streamed (to measure time to first token) except for
+        Gemini, whose streamed replies sometimes stop partway with no
+        finish_reason, leaving invalid JSON.
 
         json_mode: True (default, preserves every existing caller's behavior) forces
             the provider's JSON-object response mode for providers that support it.
@@ -133,21 +137,25 @@ class LLMClient:
             "model": self.settings.llm_model,
             "messages": messages,  # type: ignore[arg-type]
             "temperature": self.settings.llm_temperature,
-            "stream": True,
+            "stream": provider != "gemini",
         }
         if json_mode and _supports_json_mode(provider):
             kwargs["response_format"] = {"type": "json_object"}
 
         try:
             logger.debug("[%s] Sending request to LLM", label)
-            stream = await self._client.chat.completions.create(**kwargs)
+            response = await self._client.chat.completions.create(**kwargs)
 
-            async for chunk in stream:
-                if chunk.choices and chunk.choices[0].delta.content:
-                    if ttft == 0.0:
-                        ttft = time.monotonic() - start
-                        logger.debug("[%s] First token received (TTFT=%.2fs)", label, ttft)
-                    chunks.append(chunk.choices[0].delta.content)
+            if kwargs["stream"]:
+                async for chunk in response:
+                    if chunk.choices and chunk.choices[0].delta.content:
+                        if ttft == 0.0:
+                            ttft = time.monotonic() - start
+                            logger.debug("[%s] First token received (TTFT=%.2fs)", label, ttft)
+                        chunks.append(chunk.choices[0].delta.content)
+            else:
+                ttft = time.monotonic() - start
+                chunks.append(response.choices[0].message.content or "")
 
         except Exception as exc:
             logger.exception("[%s] LLM request failed", label)
