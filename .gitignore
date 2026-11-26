@@ -25,8 +25,6 @@ AI_backend/results/
 *.bin
 /models/
 stream_result_*.json
-intake_result_*.json
-dynamic_intake_result_*.json
 
 # OS / editor
 .DS_Store

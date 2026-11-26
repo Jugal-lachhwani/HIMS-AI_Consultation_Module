@@ -95,7 +95,9 @@ require __DIR__ . '/../../includes/layout/auth-shell-head.php';
       </div>
     </div>
     <div class="flex items-center gap-3">
-      <a href="/intake/dashboard.php" class="text-[12px] text-[var(--primary)] font-medium">&larr; Back to dashboard</a>
+      <?php if (($doctor['role'] ?? 'doctor') === 'admin'): ?>
+        <a href="/admin/doctors.php" class="text-[12px] text-[var(--primary)] font-medium">Doctors &amp; access</a>
+      <?php endif; ?>
       <a href="/auth/logout.php" class="text-[12px] text-[var(--text-muted)] hover:text-[var(--text)]">Log out</a>
     </div>
   </div>
@@ -134,7 +136,8 @@ require __DIR__ . '/../../includes/layout/auth-shell-head.php';
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
                 <input type="hidden" name="action" value="start_visit">
                 <input type="hidden" name="patient_id" value="<?= (int) $p['id'] ?>">
-                <div class="flex gap-2">
+                <div class="flex items-center gap-2">
+                  <a href="/patients/timeline.php?patient_id=<?= (int) $p['id'] ?>" class="text-[12px] text-[var(--primary)] font-medium">History</a>
                   <button type="submit" name="consultation_mode" value="direct" class="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[var(--primary)] to-[var(--primary-dark)] text-white text-xs font-medium cursor-pointer hover:opacity-95">
                     Direct Consultation
                   </button>

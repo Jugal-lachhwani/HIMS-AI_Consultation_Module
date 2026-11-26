@@ -5,35 +5,32 @@ HIMS AI is two independent services that talk over a WebSocket:
 | Service | Stack | Owns |
 |---|---|---|
 | **Clinical workspace** (repo root) | PHP 8, SQLite, vanilla JS, Tailwind | Accounts, patients, visits, saved notes, every screen, print/PDF/email |
-| **AI backend** (`AI_backend/`) | Python 3.11+, FastAPI, Pydantic | Audio chunking, speech-to-text, LLM structuring and extraction, intake-call agent |
+| **AI backend** (`AI_backend/`) | Python 3.11+, FastAPI, Pydantic | Audio chunking, speech-to-text, LLM structuring and extraction |
 
 The browser connects **directly** to the AI backend over WebSocket
-(`web/public/assets/js/ws-stream-client.js`, `web/public/assets/js/ws-intake-client.js`). PHP never calls the AI backend, and the
+(`web/public/assets/js/ws-stream-client.js`). PHP never calls the AI backend, and the
 AI backend never reads or writes the database. PHP owns all persistence; Python is pure request/response
 over the socket. That boundary keeps the model layer swappable and the record system simple.
 
 ```mermaid
 flowchart LR
     subgraph Browser
-        UI[Consultation workspace<br/>Intake monitor / review]
+        UI[Consultation workspace]
     end
     subgraph PHP["PHP workspace (EHR)"]
         AUTH[Auth + roles]
-        DB[(SQLite<br/>patients, visits,<br/>notes, calls)]
+        DB[(SQLite<br/>patients, visits,<br/>notes)]
         PDF[Print / PDF / Email]
     end
     subgraph AI["AI backend (FastAPI)"]
         WS1["/ws/stream"]
-        WS2["/ws/intake"]
         STT[Sarvam STT]
         LLM[LLM client<br/>Gemini / OpenAI / Groq / NVIDIA / Ollama]
     end
     UI -- HTTP --> PHP
     PHP --- DB
     UI == "WebSocket: PCM audio / control frames" ==> WS1
-    UI == WebSocket ==> WS2
     WS1 --> STT --> LLM
-    WS2 --> LLM
     LLM -. "interim + final JSON" .-> UI
 ```
 
@@ -82,30 +79,6 @@ Design decisions worth knowing:
 - **Observability.** Every run writes its per-chunk transcript, raw LLM output, patch and merged state to a run
   directory (`AI_backend/.results/<run_id>/`), so any odd extraction can be replayed.
 
-## AI outbound intake calls
-
-Before a patient is ever seen, an AI agent can place a call (telephony is mocked) to collect chief complaint,
-history, red flags, current medication and allergies. A doctor reviews the draft before anything enters the record.
-
-```mermaid
-flowchart TB
-    A[Doctor-authored script<br/>ordered instructions] -->|"first control frame"| S[DynamicIntakeCallSession]
-    S --> G["generate_agent_turn<br/>instruction + guardrails + transcript"]
-    S --> P["generate_patient_turn<br/>role-plays the patient from a scenario"]
-    G & P --> X[Chunk extraction + red-flag detection]
-    X --> M[Live monitor<br/>whisper / hold / take over]
-    X --> R[Doctor review<br/>edit, approve or discard]
-    R -->|approve| V[(Visit + note)]
-    R -->|"diff vs ai_original_state"| N[Analytics: doctor edit rate]
-```
-
-- `mode=dynamic` (default): per step, one LLM call writes the agent's actual question and another simulates the
-  patient's reply; both feed the same extraction path as consultations.
-- `mode=fixed`: two word-for-word scripts, zero dialogue LLM calls, kept as a deterministic regression baseline.
-- Safety: the agent can only fill intake sections. Examination, diagnosis and prescription stay doctor-only.
-  Every call opens with a recording-consent step, and published scripts must contain one.
-- Admin-only: script builder (draft, then publish; exactly one script is live) and telephony settings.
-
 ## Data model (SQLite, created automatically by `web/includes/core/db.php`)
 
 ```mermaid
@@ -113,15 +86,10 @@ erDiagram
     doctors ||--o{ visits : conducts
     patients ||--o{ visits : has
     visits ||--o| consultations : "saved note (JSON)"
-    patients ||--o{ intake_calls : receives
-    intake_calls ||--o{ intake_call_events : "audit trail"
-    agent_scripts ||--o{ agent_script_steps : contains
-    intake_calls }o--|| agent_scripts : "driven by"
 ```
 
 `consultations.data` stores the same JSON shape the AI backend emits, so a note restores into the UI exactly as it was
-generated and edited. `intake_calls.ai_original_state` is a snapshot taken the first time a call completes and is never
-overwritten; comparing it with the doctor's saved state is what produces the edit-rate metric.
+generated and edited.
 
 ## Security notes
 

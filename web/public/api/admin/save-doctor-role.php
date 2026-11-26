@@ -1,10 +1,10 @@
 <?php
 /**
- * /api/admin/save-doctor-role.php — /admin/telephony.php's "Doctors & access" card:
+ * /api/admin/save-doctor-role.php — the /admin/doctors.php page:
  * promote a doctor to admin or demote an admin back to doctor.
  *
  * Refuses to demote the last remaining admin — otherwise the clinic could lock
- * itself out of /admin/telephony.php/agent-config.php with no way back in short
+ * itself out of /admin/doctors.php with no way back in short
  * of editing the database directly.
  */
 require __DIR__ . '/../../../includes/core/auth.php';

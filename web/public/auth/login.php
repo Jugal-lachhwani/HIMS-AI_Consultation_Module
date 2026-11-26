@@ -4,7 +4,7 @@ require __DIR__ . '/../../includes/core/auth.php';
 require __DIR__ . '/../../includes/core/db.php';
 
 if (!empty($_SESSION['doctor_id'])) {
-    header('Location: /intake/dashboard.php');
+    header('Location: /patients/select.php');
     exit;
 }
 
@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             session_regenerate_id(true);
             $_SESSION['doctor_id'] = $row['id'];
             unset($_SESSION['patient_id'], $_SESSION['visit_id']);
-            header('Location: /intake/dashboard.php');
+            header('Location: /patients/select.php');
             exit;
         }
     }

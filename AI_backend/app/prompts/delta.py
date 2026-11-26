@@ -152,14 +152,6 @@ def build_delta_messages(
         "Return {} if nothing changed."
     )
 
-    # Intake calls share this prompt but have their own medication section.
-    if '"current_medication"' in current_state_json:
-        user_content += (
-            "\n\nThis is a pre-visit intake call, which overrides rule 8: medicines the patient is "
-            "currently taking go in \"current_medication\" (standard section). Use only the keys present "
-            "in CURRENT_MEDICAL_STATE, and write every value in English."
-        )
-
     return [
         {"role": "system", "content": DELTA_SYSTEM_PROMPT.strip()},
         {"role": "user", "content": user_content},

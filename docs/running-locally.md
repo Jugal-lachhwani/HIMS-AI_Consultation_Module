@@ -27,7 +27,7 @@ Multiple workers are needed because emailing a PDF makes a request back to the s
 <http://127.0.0.1:9000>
 
 - Register the first account: it becomes admin automatically.
-- Signing in lands on the intake dashboard.
+- Signing in lands on patient selection.
 - **Voice consultation** in the navigation opens the front desk (`/patients/select.php`); pick a patient to start a visit.
 
 ## Google Meet consultation
@@ -58,8 +58,7 @@ Sign in as `anita.sharma@example.com` / `demo1234`.
 | Area | Path |
 |---|---|
 | Sign in / register / sign out | `/auth/login.php`, `/auth/register.php`, `/auth/logout.php` |
-| Front desk, patient timeline | `/patients/select.php`, `/patients/timeline.php?patient_id=` |
+| Front desk, visit history | `/patients/select.php`, `/patients/timeline.php?patient_id=` |
 | Live consultation, printable record | `/consultation/workspace.php`, `/consultation/print.php?visit_id=` |
-| AI intake calls | `/intake/dashboard.php`, `calls`, `call-monitor`, `call-review`, `queue`, `request-call`, `analytics` |
-| Admin | `/admin/agent-config.php`, `/admin/telephony.php` |
-| JSON endpoints | `/api/consultation/*`, `/api/intake/*`, `/api/admin/*` |
+| Admin | `/admin/doctors.php` |
+| JSON endpoints | `/api/consultation/*`, `/api/admin/*` |

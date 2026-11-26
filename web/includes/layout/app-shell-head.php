@@ -48,13 +48,13 @@
 <header class="sticky top-0 z-40 shrink-0 border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur-md">
   <div class="mx-auto max-w-none px-4 sm:px-6 lg:px-8">
     <div class="flex items-center gap-4 h-16">
-      <a href="/intake/dashboard.php" class="flex items-center gap-2.5 shrink-0">
+      <a href="/patients/select.php" class="flex items-center gap-2.5 shrink-0">
         <div class="w-9 h-9 rounded-xl bg-[var(--primary)] text-white flex items-center justify-center shadow-card">
           <?= icon('sparkles', 'w-5 h-5') ?>
         </div>
         <div class="leading-tight">
           <p class="font-bold text-[15px] tracking-tight">HIMS <span class="text-[var(--primary)]">Voice AI</span></p>
-          <p class="text-[11px] text-[var(--text-muted)] -mt-0.5"><?= htmlspecialchars($shell_subtitle ?? 'AI Intake Calls') ?></p>
+          <p class="text-[11px] text-[var(--text-muted)] -mt-0.5"><?= htmlspecialchars($shell_subtitle ?? 'Doctor Console') ?></p>
         </div>
       </a>
 
@@ -83,16 +83,11 @@
     <!-- Primary nav — one consistent bar across the whole site -->
     <?php
       $navItems = [
-        ['href' => '/intake/dashboard.php', 'label' => 'Dashboard'],
-        ['href' => '/intake/calls.php', 'label' => 'Calls'],
-        ['href' => '/intake/queue.php', 'label' => 'Queue'],
-        ['href' => '/intake/analytics.php', 'label' => 'Analytics'],
+        ['href' => '/patients/select.php', 'label' => 'Voice consultation'],
       ];
       if (($doctor['role'] ?? 'doctor') === 'admin') {
-        $navItems[] = ['href' => '/admin/agent-config.php', 'label' => 'Agent config'];
-        $navItems[] = ['href' => '/admin/telephony.php', 'label' => 'Telephony & access'];
+        $navItems[] = ['href' => '/admin/doctors.php', 'label' => 'Doctors & access'];
       }
-      $navItems[] = ['href' => '/patients/select.php', 'label' => 'Voice consultation'];
       $currentPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
     ?>
     <nav aria-label="Primary" class="flex items-center gap-1 overflow-x-auto no-scrollbar pb-2 -mt-0.5">
