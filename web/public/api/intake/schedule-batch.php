@@ -23,6 +23,7 @@ $stopBy = trim($_POST['stop_by'] ?? '');
 $retryEnabled = !empty($_POST['retry_enabled']);
 $retryMax = $retryEnabled ? max(0, min(5, (int) ($_POST['retry_max'] ?? 0))) : 0;
 
+$me = doctor_id();
 $whereConsent = $skipNoConsent ? 'AND ai_call_consent = 1' : '';
 
 if ($who === 'csv') {
@@ -30,12 +31,12 @@ if ($who === 'csv') {
     $patients = [];
     if ($uhids) {
         $placeholders = implode(',', array_fill(0, count($uhids), '?'));
-        $stmt = $pdo->prepare("SELECT id, name, uhid, ai_call_consent FROM patients WHERE uhid IN ($placeholders) $whereConsent");
+        $stmt = $pdo->prepare("SELECT id, name, uhid, ai_call_consent FROM patients WHERE created_by_doctor_id = $me AND uhid IN ($placeholders) $whereConsent");
         $stmt->execute($uhids);
         $patients = $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 } else {
-    $patients = $pdo->query("SELECT id, name, uhid, ai_call_consent FROM patients WHERE 1=1 $whereConsent")->fetchAll(PDO::FETCH_ASSOC);
+    $patients = $pdo->query("SELECT id, name, uhid, ai_call_consent FROM patients WHERE created_by_doctor_id = $me $whereConsent")->fetchAll(PDO::FETCH_ASSOC);
 }
 
 $agentScriptId = (int) $pdo->query("SELECT id FROM agent_scripts WHERE status = 'published' ORDER BY id DESC LIMIT 1")->fetchColumn();

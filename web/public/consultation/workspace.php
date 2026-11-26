@@ -20,9 +20,9 @@ $stmt = $pdo->prepare('
     FROM visits v
     JOIN patients p ON p.id = v.patient_id
     JOIN doctors  d ON d.id = v.doctor_id
-    WHERE v.id = ?
+    WHERE v.id = ? AND v.doctor_id = ?
 ');
-$stmt->execute([$_SESSION['visit_id']]);
+$stmt->execute([$_SESSION['visit_id'], doctor_id()]);
 $visit_row = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$visit_row) {
@@ -57,16 +57,19 @@ $stmt = $pdo->prepare('
     FROM visits v
     JOIN consultations c ON c.visit_id = v.id
     JOIN doctors d ON d.id = v.doctor_id
-    WHERE v.patient_id = ? AND v.id != ?
+    WHERE v.patient_id = ? AND v.id != ? AND v.doctor_id = ?
     ORDER BY v.visit_datetime DESC
     LIMIT 10
 ');
-$stmt->execute([$_SESSION['patient_id'], $_SESSION['visit_id']]);
+$stmt->execute([$_SESSION['patient_id'], $_SESSION['visit_id'], doctor_id()]);
 $previous_visits = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 $ai_ws_url = getenv('AI_WS_URL') ?: 'ws://127.0.0.1:8001/ws/stream';
 $ai_ws_sample_rate = getenv('AI_WS_SAMPLE_RATE') ?: '24000';
-$consultation_mode = ($_SESSION['consultation_mode'] ?? 'direct') === 'google_meet' ? 'google_meet' : 'direct';
+$consultation_mode = $_SESSION['consultation_mode'] ?? 'direct';
+if (!in_array($consultation_mode, ['room', 'google_meet'], true)) {
+    $consultation_mode = 'direct';
+}
 
 require __DIR__ . '/../../includes/consultation/header.php';
 require __DIR__ . '/../../includes/consultation/left-panel.php';

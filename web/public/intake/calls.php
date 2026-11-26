@@ -10,8 +10,8 @@ $errors = [];
 $q = trim($_GET['q'] ?? '');
 $patientResults = [];
 if ($q !== '') {
-    $stmt = $pdo->prepare('SELECT id, uhid, name, age, gender FROM patients WHERE uhid = ? OR name LIKE ? ORDER BY name');
-    $stmt->execute([$q, '%' . $q . '%']);
+    $stmt = $pdo->prepare('SELECT id, uhid, name, age, gender FROM patients WHERE created_by_doctor_id = ? AND (uhid = ? OR name LIKE ?) ORDER BY name');
+    $stmt->execute([doctor_id(), $q, '%' . $q . '%']);
     $patientResults = $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
@@ -21,6 +21,7 @@ $calls = $pdo->query('
     FROM intake_calls ic
     JOIN patients p ON p.id = ic.patient_id
     JOIN doctors d ON d.id = ic.doctor_id
+    WHERE ic.doctor_id = ' . doctor_id() . '
     ORDER BY ic.created_at DESC
     LIMIT 50
 ')->fetchAll(PDO::FETCH_ASSOC);

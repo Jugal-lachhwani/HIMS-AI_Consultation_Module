@@ -43,7 +43,9 @@ foreach ([
     'arjun'    => ['Arjun Desai', 51, 'Male'],
     'kavita'   => ['Kavita Joshi', 42, 'Female'],
 ] as $key => [$name, $age, $gender]) {
-    $insertPatient->execute([$name, $age, $gender, $anita]);
+    // Each doctor only sees their own patients, so every demo call below uses its owner's patient.
+    $owner = in_array($key, ['sneha', 'arjun', 'kavita'], true) ? $rohan : $anita;
+    $insertPatient->execute([$name, $age, $gender, $owner]);
     $id = (int) $pdo->lastInsertId();
     generate_uhid($pdo, $id);
     $patients[$key] = $id;
@@ -229,7 +231,7 @@ $calls = [
     ],
     // A doctor-requested call waiting for the front desk to dial.
     [
-        'patient' => 'kavita', 'doctor' => $anita, 'status' => 'queued', 'review' => 'pending',
+        'patient' => 'kavita', 'doctor' => $rohan, 'status' => 'queued', 'review' => 'pending',
         'step' => 'identity', 'language' => 'en-IN', 'days_ago' => 0, 'source' => 'doctor_requested',
         'purpose' => 'Pre-visit check before next week\'s follow-up',
         'scenario' => 'Patient has had knee pain for months and may not have taken the prescribed medication.',

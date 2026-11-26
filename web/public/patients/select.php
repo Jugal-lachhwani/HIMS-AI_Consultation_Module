@@ -14,13 +14,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Invalid form submission. Please try again.';
     } elseif ($action === 'start_visit') {
         $patientId = (int) ($_POST['patient_id'] ?? 0);
-        $stmt = $pdo->prepare('SELECT id FROM patients WHERE id = ?');
-        $stmt->execute([$patientId]);
+        $stmt = $pdo->prepare('SELECT id FROM patients WHERE id = ? AND created_by_doctor_id = ?');
+        $stmt->execute([$patientId, doctor_id()]);
         if (!$stmt->fetch()) {
             $errors[] = 'That patient record could not be found.';
         } else {
             $consultationMode = $_POST['consultation_mode'] ?? 'direct';
-            if (!in_array($consultationMode, ['direct', 'google_meet'], true)) {
+            if (!in_array($consultationMode, ['direct', 'room', 'google_meet'], true)) {
                 $consultationMode = 'direct';
             }
             $visitId = start_visit_for_patient($pdo, $patientId, (int) $_SESSION['doctor_id']);
@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = 'Please select a gender.';
         }
         $consultationMode = $_POST['consultation_mode'] ?? 'direct';
-        if (!in_array($consultationMode, ['direct', 'google_meet'], true)) {
+        if (!in_array($consultationMode, ['direct', 'room', 'google_meet'], true)) {
             $consultationMode = 'direct';
         }
 
@@ -71,8 +71,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $q = trim($_GET['q'] ?? '');
 $results = [];
 if ($q !== '') {
-    $stmt = $pdo->prepare('SELECT id, uhid, name, age, gender FROM patients WHERE uhid = ? OR name LIKE ? ORDER BY name');
-    $stmt->execute([$q, '%' . $q . '%']);
+    $stmt = $pdo->prepare('SELECT id, uhid, name, age, gender FROM patients WHERE created_by_doctor_id = ? AND (uhid = ? OR name LIKE ?) ORDER BY name');
+    $stmt->execute([doctor_id(), $q, '%' . $q . '%']);
     $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
@@ -138,8 +138,11 @@ require __DIR__ . '/../../includes/layout/auth-shell-head.php';
                   <button type="submit" name="consultation_mode" value="direct" class="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[var(--primary)] to-[var(--primary-dark)] text-white text-xs font-medium cursor-pointer hover:opacity-95">
                     Direct Consultation
                   </button>
-                  <button type="submit" name="consultation_mode" value="google_meet" class="px-3.5 py-2 rounded-xl border border-[var(--primary)] text-[var(--primary)] text-xs font-medium cursor-pointer hover:bg-[var(--primary)]/10">
+                  <button type="submit" name="consultation_mode" value="room" class="px-3.5 py-2 rounded-xl border border-[var(--primary)] text-[var(--primary)] text-xs font-medium cursor-pointer hover:bg-[var(--primary)]/10">
                     Online Consultation
+                  </button>
+                  <button type="submit" name="consultation_mode" value="google_meet" class="text-[11px] text-[var(--text-muted)] underline cursor-pointer">
+                    Use Google Meet
                   </button>
                 </div>
               </form>
@@ -181,7 +184,7 @@ require __DIR__ . '/../../includes/layout/auth-shell-head.php';
         <button type="submit" name="consultation_mode" value="direct" class="w-full py-2.5 rounded-xl bg-gradient-to-b from-[var(--primary)] to-[var(--primary-dark)] text-white font-medium text-sm cursor-pointer hover:opacity-95 transition-opacity">
           Register &amp; Direct Consultation
         </button>
-        <button type="submit" name="consultation_mode" value="google_meet" class="w-full py-2.5 rounded-xl border border-[var(--primary)] text-[var(--primary)] font-medium text-sm cursor-pointer hover:bg-[var(--primary)]/10 transition-colors">
+        <button type="submit" name="consultation_mode" value="room" class="w-full py-2.5 rounded-xl border border-[var(--primary)] text-[var(--primary)] font-medium text-sm cursor-pointer hover:bg-[var(--primary)]/10 transition-colors">
           Register &amp; Online Consultation
         </button>
       </div>

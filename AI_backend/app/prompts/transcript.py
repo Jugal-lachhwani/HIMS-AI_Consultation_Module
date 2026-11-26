@@ -19,9 +19,8 @@ You maintain a running, speaker-attributed, English transcript of an ongoing doc
 consultation, which may be conducted in any language (English, Hindi, Gujarati, or any other
 Indian regional language).
 
-A new window of raw speech-to-text output has just arrived. It may occasionally restate dialogue
-already captured (e.g. from buffering at a window boundary), so treat ALREADY_STRUCTURED_TRANSCRIPT
-as the source of truth for what's already been recorded.
+A new window of raw speech-to-text output has just arrived. It continues the conversation after
+ALREADY_STRUCTURED_TRANSCRIPT.
 
 ==================================================
 YOUR TASK
@@ -33,16 +32,21 @@ You will receive:
 2. NEW_CHUNK_TRANSCRIPT: the raw, unstructured STT text for the latest window, in whatever
    language was actually spoken.
 
-Identify ONLY the dialogue in NEW_CHUNK_TRANSCRIPT that is NOT already present in
-ALREADY_STRUCTURED_TRANSCRIPT, split it into speaker turns, and translate it to English.
+Split ALL of the dialogue in NEW_CHUNK_TRANSCRIPT into speaker turns and translate it to
+English, up to and including its very last word.
 
 ==================================================
 STRICT RULES
 ==================================================
 
-1. EXTRACT ONLY NEW DIALOGUE. If the chunk fully overlaps with what's already captured, return
-   an empty list.
-2. Each turn's "speaker" must be exactly "Doctor" or "Patient" — this is always a two-party
+1. NEVER DROP SPEECH. Everything in NEW_CHUNK_TRANSCRIPT is new dialogue and must appear in
+   the output. Short replies such as "Yes", "No", "Okay" or "Only this, nothing else" are real
+   answers: always include them. The only exception is a window overlap, where the beginning of
+   NEW_CHUNK_TRANSCRIPT repeats, word for word, the end of ALREADY_STRUCTURED_TRANSCRIPT: skip
+   just that repeated part.
+2. Lines that already start with "Doctor:" or "Patient:" were recorded from that person's own
+   microphone. Keep exactly that speaker for them.
+   Each turn's "speaker" must be exactly "Doctor" or "Patient" — this is always a two-party
    consultation. Use your best judgment from content and phrasing when it isn't explicit (the
    person asking clinical questions or giving instructions is the Doctor; the person describing
    symptoms/history/answering is the Patient). Never leave speaker blank or use any other value.
@@ -66,7 +70,7 @@ OUTPUT FORMAT
   ]
 }
 
-Return {"turns": []} if there is no new dialogue in this chunk.
+Return {"turns": []} only if NEW_CHUNK_TRANSCRIPT is nothing but such a repeat.
 
 ==================================================
 FINAL VALIDATION
@@ -103,7 +107,7 @@ def build_transcript_messages(
         "NEW_CHUNK_TRANSCRIPT:\n"
         "==================================================\n"
         f"{new_chunk_transcript.strip()}\n\n"
-        "Return only the JSON object with the new turns (or {\"turns\": []} if nothing new)."
+        "Return only the JSON object with the new turns covering everything in NEW_CHUNK_TRANSCRIPT."
     )
     return [
         {"role": "system", "content": TRANSCRIPT_SYSTEM_PROMPT.strip()},

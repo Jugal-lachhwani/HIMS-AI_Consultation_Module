@@ -87,7 +87,10 @@ SECTION DEFINITIONS
 
 chief_complaint: Primary complaint(s) only.
 history_of_present_illness: History of current illness, duration, associated symptoms, negatives, progression, and context only if explicitly stated.
-past_history: Previous illnesses, surgeries, hospitalizations, chronic diseases only if explicitly stated.
+past_history: Previous illnesses, surgeries, hospitalizations, chronic diseases, and medicines the
+patient is already taking (with dose and the condition they are for), only if explicitly stated.
+Only "items" is shown to the doctor for this section, so each item must be complete on its own,
+for example "Blood pressure, on amlodipine 5 mg daily".
 family_history: Family illnesses only if explicitly stated.
 drug_allergy: Drug allergies only if explicitly stated.
 clinical_examination: Examination findings and vital signs only if explicitly stated.

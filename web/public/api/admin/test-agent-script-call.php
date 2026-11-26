@@ -17,8 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !verify_csrf($_POST['csrf_token'] ?
 $patientId = (int) ($_POST['patient_id'] ?? 0);
 $scenarioText = trim($_POST['scenario_text'] ?? '');
 
-$stmt = $pdo->prepare('SELECT id FROM patients WHERE id = ?');
-$stmt->execute([$patientId]);
+$stmt = $pdo->prepare('SELECT id FROM patients WHERE id = ? AND created_by_doctor_id = ?');
+$stmt->execute([$patientId, doctor_id()]);
 if (!$stmt->fetch()) {
     header('Location: /admin/agent-config.php?tab=test');
     exit;

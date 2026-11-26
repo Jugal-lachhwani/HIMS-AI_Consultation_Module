@@ -37,8 +37,8 @@ $EMERGENCY_RULE = 'On chest pain, breathlessness, bleeding, stroke signs, or sui
 $q = trim($_GET['q'] ?? '');
 $patientResults = [];
 if ($q !== '') {
-    $stmt = $pdo->prepare('SELECT id, uhid, name, age, gender FROM patients WHERE uhid = ? OR name LIKE ? ORDER BY name');
-    $stmt->execute([$q, '%' . $q . '%']);
+    $stmt = $pdo->prepare('SELECT id, uhid, name, age, gender FROM patients WHERE created_by_doctor_id = ? AND (uhid = ? OR name LIKE ?) ORDER BY name');
+    $stmt->execute([doctor_id(), $q, '%' . $q . '%']);
     $patientResults = $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 

@@ -7,8 +7,8 @@ require __DIR__ . '/../../includes/core/db.php';
 $doctor = current_doctor($pdo);
 
 $patientId = (int) ($_GET['patient_id'] ?? 0);
-$stmt = $pdo->prepare('SELECT * FROM patients WHERE id = ?');
-$stmt->execute([$patientId]);
+$stmt = $pdo->prepare('SELECT * FROM patients WHERE id = ? AND created_by_doctor_id = ?');
+$stmt->execute([$patientId, doctor_id()]);
 $patient = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$patient) {
@@ -21,10 +21,10 @@ $callsStmt = $pdo->prepare("
            ic.started_at, ic.created_at, d.full_name AS doctor_name
     FROM intake_calls ic
     JOIN doctors d ON d.id = ic.doctor_id
-    WHERE ic.patient_id = ?
+    WHERE ic.patient_id = ? AND ic.doctor_id = ?
     ORDER BY ic.created_at DESC
 ");
-$callsStmt->execute([$patientId]);
+$callsStmt->execute([$patientId, doctor_id()]);
 $calls = $callsStmt->fetchAll(PDO::FETCH_ASSOC);
 
 $visitsStmt = $pdo->prepare('
@@ -32,10 +32,10 @@ $visitsStmt = $pdo->prepare('
     FROM visits v
     JOIN doctors d ON d.id = v.doctor_id
     LEFT JOIN consultations c ON c.visit_id = v.id
-    WHERE v.patient_id = ?
+    WHERE v.patient_id = ? AND v.doctor_id = ?
     ORDER BY v.visit_datetime DESC
 ');
-$visitsStmt->execute([$patientId]);
+$visitsStmt->execute([$patientId, doctor_id()]);
 $visits = $visitsStmt->fetchAll(PDO::FETCH_ASSOC);
 
 $timeline = [];

@@ -13,9 +13,9 @@ $stmt = $pdo->prepare('
     FROM intake_calls ic
     JOIN patients p ON p.id = ic.patient_id
     JOIN doctors d ON d.id = ic.doctor_id
-    WHERE ic.id = ?
+    WHERE ic.id = ? AND ic.doctor_id = ?
 ');
-$stmt->execute([$callId]);
+$stmt->execute([$callId, doctor_id()]);
 $call = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$call) {
@@ -45,11 +45,11 @@ $stmt = $pdo->prepare('
     FROM visits v
     JOIN consultations c ON c.visit_id = v.id
     JOIN doctors d ON d.id = v.doctor_id
-    WHERE v.patient_id = ?
+    WHERE v.patient_id = ? AND v.doctor_id = ?
     ORDER BY v.visit_datetime DESC
     LIMIT 10
 ');
-$stmt->execute([$call['patient_id']]);
+$stmt->execute([$call['patient_id'], doctor_id()]);
 $previousVisits = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 $SECTION_TITLES = [

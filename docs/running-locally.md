@@ -30,6 +30,27 @@ Multiple workers are needed because emailing a PDF makes a request back to the s
 - Signing in lands on the intake dashboard.
 - **Voice consultation** in the navigation opens the front desk (`/patients/select.php`); pick a patient to start a visit.
 
+## Online consultation room (doctor and patient video call)
+
+The doctor picks a patient, chooses **Online Consultation**, creates a meeting link, sends it, and admits the
+patient. The AI assistant starts recording when they connect: the doctor's microphone and the patient's call audio
+are transcribed separately, so each line is labelled by who actually said it. Stopping the recording ends the
+meeting and produces the note.
+
+Patients open the link on a separate server that serves only the join page, never sign-in or records:
+
+```bash
+php -c web/php.ini -S 127.0.0.1:9001 -t web/public web/guest-router.php
+MEET_PUBLIC_URL=http://127.0.0.1:9001 PHP_CLI_SERVER_WORKERS=4 php -c web/php.ini -S 127.0.0.1:9000 -t web/public
+```
+
+(The second command replaces the one in step 2.)
+
+- That address only works on the same computer. For a patient elsewhere, put an HTTPS tunnel or reverse proxy in
+  front of **port 9001 only** and set `MEET_PUBLIC_URL` to its address. Browsers require HTTPS for the microphone.
+- Some mobile and corporate networks block direct calls. Set `MEET_ICE_SERVERS` to a JSON list that includes a
+  TURN relay for those.
+
 ## Demo data without API keys
 
 ```bash

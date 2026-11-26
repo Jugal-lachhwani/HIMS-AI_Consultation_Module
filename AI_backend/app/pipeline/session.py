@@ -54,6 +54,7 @@ class Session:
         llm_client: LLMClient,
         source: str = "live",
         language: str | None = None,
+        two_speakers: bool = False,
     ) -> None:
         """
         source: "live" (default) for a live mic recording — audio arrives paced
@@ -63,11 +64,16 @@ class Session:
             recording in seconds), which the streaming API cannot transcribe
             correctly, so uploads use batch REST STT (SarvamSTT) instead, one
             full chunk per call, no pacing requirement.
+
+        two_speakers: live audio is interleaved stereo, doctor on the left
+            channel and patient on the right.
         """
         self.ws = websocket
         self.settings = settings
         self.source = source
         self.is_streaming_stt = source != "upload"
+        self.two_speakers = two_speakers and self.is_streaming_stt
+        channels = 2 if self.two_speakers else settings.channels
 
         # Generate a unique run ID for this session
         self.run_id = make_run_id()
@@ -77,7 +83,7 @@ class Session:
             chunk_seconds=settings.chunk_seconds,
             overlap_seconds=settings.overlap_seconds,
             sample_rate=settings.sample_rate,
-            channels=settings.channels,
+            channels=channels,
             bit_depth=settings.bit_depth,
         )
         self.stt = create_stt(
@@ -87,7 +93,7 @@ class Session:
             sample_rate=settings.sample_rate,
             channels=settings.channels,
             bit_depth=settings.bit_depth,
-            mode="streaming" if self.is_streaming_stt else "batch",
+            mode="two_speaker" if self.two_speakers else ("streaming" if self.is_streaming_stt else "batch"),
         )
         self.processor = LLMProcessor(
             llm_client=llm_client,

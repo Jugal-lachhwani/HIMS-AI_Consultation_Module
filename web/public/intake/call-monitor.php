@@ -13,9 +13,9 @@ $stmt = $pdo->prepare('
     FROM intake_calls ic
     JOIN patients p ON p.id = ic.patient_id
     JOIN doctors d ON d.id = ic.doctor_id
-    WHERE ic.id = ?
+    WHERE ic.id = ? AND ic.doctor_id = ?
 ');
-$stmt->execute([$callId]);
+$stmt->execute([$callId, doctor_id()]);
 $call = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$call) {

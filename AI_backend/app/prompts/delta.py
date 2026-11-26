@@ -39,6 +39,10 @@ STRICT RULES
 5. If NOTHING changed, return exactly: {}
 6. Do not diagnose, infer, or hallucinate. Only extract what is explicitly stated.
 7. Return ONLY valid JSON. No markdown. No explanation.
+8. Medicines the patient is ALREADY taking (and the condition they are for) belong in
+   past_history. "prescription" is only for what the doctor prescribes in this consultation.
+   Only "items" is shown for past_history, so each item must include the medicine and dose,
+   for example "Blood pressure, on amlodipine 5 mg daily".
 
 ==================================================
 CONFIDENCE SCORING RULES

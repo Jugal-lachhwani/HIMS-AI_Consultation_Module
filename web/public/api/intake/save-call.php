@@ -29,8 +29,8 @@ if (!verify_csrf($_POST['csrf_token'] ?? null)) {
 }
 
 $callId = (int) ($_POST['call_id'] ?? 0);
-$stmt = $pdo->prepare('SELECT status, ai_original_state FROM intake_calls WHERE id = ?');
-$stmt->execute([$callId]);
+$stmt = $pdo->prepare('SELECT status, ai_original_state FROM intake_calls WHERE id = ? AND doctor_id = ?');
+$stmt->execute([$callId, doctor_id()]);
 $existing = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$existing) {
     respond(404, ['success' => false, 'error' => 'Intake call not found']);

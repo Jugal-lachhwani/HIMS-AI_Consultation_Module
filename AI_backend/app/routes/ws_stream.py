@@ -41,6 +41,9 @@ async def stream_audio(websocket: WebSocket) -> None:
       - lang: spoken language for live STT, e.g. "hi-IN", "gu-IN", "en-IN" or
         "unknown" (auto-detect). Defaults to SARVAM_LANGUAGE.
 
+      - channels: "2" for the online consultation room — stereo audio with the
+        doctor on the left channel and the patient on the right.
+
     Client sends:
       - Binary frames: raw PCM16 audio at the configured sample rate
       - Text frame: {"type": "end"} to signal end of audio
@@ -69,6 +72,7 @@ async def stream_audio(websocket: WebSocket) -> None:
         llm_client=client,
         source=source,
         language=language,
+        two_speakers=websocket.query_params.get("channels") == "2",
     )
 
     try:

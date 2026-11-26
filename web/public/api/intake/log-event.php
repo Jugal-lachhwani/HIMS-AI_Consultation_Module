@@ -27,8 +27,8 @@ if (!verify_csrf($_POST['csrf_token'] ?? null)) {
 }
 
 $callId = (int) ($_POST['call_id'] ?? 0);
-$stmt = $pdo->prepare('SELECT id FROM intake_calls WHERE id = ?');
-$stmt->execute([$callId]);
+$stmt = $pdo->prepare('SELECT id FROM intake_calls WHERE id = ? AND doctor_id = ?');
+$stmt->execute([$callId, doctor_id()]);
 if (!$stmt->fetch()) {
     respond(404, ['success' => false, 'error' => 'Intake call not found']);
 }

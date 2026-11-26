@@ -13,13 +13,29 @@
  * doctor login, scoped to exactly one visit_id for ~60 seconds.
  */
 
-// Low-sensitivity secret: only ever gates read access to a visit's own already-
-// saved consultation data, for ~60 seconds. Rotate if ever exposed.
-const PDF_TOKEN_SECRET = 'ebc77d9b934cf3d088e20e26afdb3cd70d076dd022d9daf1ae58c69adb816b17';
+/**
+ * Signing secret for those tokens. Generated on first use and kept outside the web
+ * root and out of git: anyone who knows it can read any visit without signing in.
+ */
+function pdf_token_secret(): string
+{
+    $path = __DIR__ . '/../../data/pdf-secret.key';
+    $handle = @fopen($path, 'x'); // 'x' fails if the file exists, so only one request creates it
+    if ($handle) {
+        chmod($path, 0600);
+        fwrite($handle, bin2hex(random_bytes(32)));
+        fclose($handle);
+    }
+    $secret = (string) @file_get_contents($path);
+    if (strlen($secret) < 64) {
+        throw new RuntimeException('Cannot read or create the PDF signing secret in web/data.');
+    }
+    return $secret;
+}
 
 function pdf_sign_token(int $visitId, int $expiresAt): string
 {
-    return hash_hmac('sha256', $visitId . '|' . $expiresAt, PDF_TOKEN_SECRET);
+    return hash_hmac('sha256', $visitId . '|' . $expiresAt, pdf_token_secret());
 }
 
 function pdf_verify_token(int $visitId, int $expiresAt, string $signature): bool

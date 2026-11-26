@@ -64,6 +64,8 @@ The doctor stays in control. Nothing reaches the record until a human has review
 ### Hospital information system basics
 
 - Doctor and admin roles (the first account becomes admin), CSRF protection and password hashing.
+- Each account sees only its own patients, visits, intake calls and analytics. Admins manage clinic-wide settings
+  but cannot open another doctor's records.
 - Front-desk patient registration with generated UHIDs and visit numbers.
 - Per-patient timeline merging AI intake calls and visits, with medications and allergies carried forward.
 - Admin tools: agent script builder with draft and publish, voice and persona settings, telephony and access settings.

@@ -11,13 +11,14 @@ $published = $pdo->query("SELECT id, version FROM agent_scripts WHERE status = '
 $who = $_GET['who'] ?? 'all';
 $skipNoConsent = ($_GET['skip_no_consent'] ?? '1') === '1';
 
+$me = doctor_id();
 $whereConsent = $skipNoConsent ? 'AND ai_call_consent = 1' : '';
 $previewPatients = [];
 if ($who === 'all') {
-    $previewPatients = $pdo->query("SELECT id, name, uhid, ai_call_consent FROM patients WHERE 1=1 $whereConsent ORDER BY name LIMIT 30")->fetchAll(PDO::FETCH_ASSOC);
+    $previewPatients = $pdo->query("SELECT id, name, uhid, ai_call_consent FROM patients WHERE created_by_doctor_id = $me $whereConsent ORDER BY name LIMIT 30")->fetchAll(PDO::FETCH_ASSOC);
 }
 $skippedCount = $skipNoConsent
-    ? (int) $pdo->query('SELECT COUNT(*) FROM patients WHERE ai_call_consent = 0')->fetchColumn()
+    ? (int) $pdo->query("SELECT COUNT(*) FROM patients WHERE created_by_doctor_id = $me AND ai_call_consent = 0")->fetchColumn()
     : 0;
 
 $page_title = 'Call Queue — HIMS Voice AI';

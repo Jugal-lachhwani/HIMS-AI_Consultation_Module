@@ -6,6 +6,7 @@ web/config/smtp-config.php
 # Local database (created on first request by web/includes/core/db.php)
 web/data/hims.sqlite
 web/data/hims.sqlite-*
+web/data/pdf-secret.key
 
 # Python
 .venv/

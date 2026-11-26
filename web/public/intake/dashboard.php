@@ -6,13 +6,15 @@ require __DIR__ . '/../../includes/core/db.php';
 
 $doctor = current_doctor($pdo);
 
-$callsToday   = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE date(created_at) = date('now')")->fetchColumn();
-$intakeComplete = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE status = 'completed'")->fetchColumn();
-$needsReview  = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE status = 'completed' AND review_status = 'pending'")->fetchColumn();
-$redFlagged   = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE red_flags != '[]'")->fetchColumn();
-$concurrentLines = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE status = 'in_progress'")->fetchColumn();
-$totalCalls   = (int) $pdo->query('SELECT COUNT(*) FROM intake_calls')->fetchColumn();
-$consentedCalls = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE status IN ('in_progress', 'completed')")->fetchColumn();
+$me = doctor_id();
+
+$callsToday   = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE doctor_id = $me AND date(created_at) = date('now')")->fetchColumn();
+$intakeComplete = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE doctor_id = $me AND status = 'completed'")->fetchColumn();
+$needsReview  = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE doctor_id = $me AND status = 'completed' AND review_status = 'pending'")->fetchColumn();
+$redFlagged   = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE doctor_id = $me AND red_flags != '[]'")->fetchColumn();
+$concurrentLines = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE doctor_id = $me AND status = 'in_progress'")->fetchColumn();
+$totalCalls   = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE doctor_id = $me")->fetchColumn();
+$consentedCalls = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE doctor_id = $me AND status IN ('in_progress', 'completed')")->fetchColumn();
 
 $liveNow = $pdo->query("
     SELECT ic.id, ic.current_step, ic.started_at, ic.call_mode, p.name AS patient_name, p.age, p.gender,
@@ -20,7 +22,7 @@ $liveNow = $pdo->query("
     FROM intake_calls ic
     JOIN patients p ON p.id = ic.patient_id
     JOIN doctors d ON d.id = ic.doctor_id
-    WHERE ic.status = 'in_progress'
+    WHERE ic.doctor_id = $me AND ic.status = 'in_progress'
     ORDER BY ic.started_at DESC
 ")->fetchAll(PDO::FETCH_ASSOC);
 
@@ -30,7 +32,7 @@ $doctorRequests = $pdo->query("
     FROM intake_calls ic
     JOIN patients p ON p.id = ic.patient_id
     LEFT JOIN doctors rd ON rd.id = ic.requested_by_doctor_id
-    WHERE ic.source = 'doctor_requested' AND ic.status = 'queued'
+    WHERE ic.doctor_id = $me AND ic.source = 'doctor_requested' AND ic.status = 'queued'
     ORDER BY ic.created_at ASC
     LIMIT 10
 ")->fetchAll(PDO::FETCH_ASSOC);
@@ -47,7 +49,7 @@ $calls = $pdo->query("
     FROM intake_calls ic
     JOIN patients p ON p.id = ic.patient_id
     JOIN doctors d ON d.id = ic.doctor_id
-    WHERE $where
+    WHERE ic.doctor_id = $me AND ($where)
     ORDER BY ic.created_at DESC
     LIMIT 50
 ")->fetchAll(PDO::FETCH_ASSOC);

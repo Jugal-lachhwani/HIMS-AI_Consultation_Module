@@ -745,9 +745,10 @@
     stateBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-current"></span> ' + conf[0];
 
     var captionMap = {
-      ready: consultationMode === 'google_meet'
-        ? 'Connect Google Meet, then tap the mic to start'
-        : 'Tap the mic to start the consultation',
+      ready: {
+        google_meet: 'Connect Google Meet, then tap the mic to start',
+        room: 'Recording starts when the patient joins',
+      }[consultationMode] || 'Tap the mic to start the consultation',
       listening: 'Listening… speak naturally',
       paused: 'Recording paused',
       processing: 'AI is structuring the consultation…',
@@ -765,6 +766,7 @@
     btnStop.disabled = !(next === 'listening' || next === 'paused');
 
     micBtn.setAttribute('aria-label', next === 'listening' ? 'Pause or stop recording' : 'Start recording');
+    document.dispatchEvent(new CustomEvent('hims:recording', { detail: next }));
   }
 
   function tick() {
@@ -973,32 +975,48 @@
       return;
     }
 
-    try {
-      micStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          sampleRate: wsSampleRate,
-          echoCancellation: true,
-          noiseSuppression: true,
-        },
-      });
-    } catch (e) {
-      showToast('Microphone access was denied — allow it in your browser to record');
+    var room = consultationMode === 'room' ? window.HimsRoom : null;
+    if (room && !room.patientStream()) {
+      showToast('Create a meeting link and admit the patient first');
       return;
+    }
+
+    // In the room the call already holds the microphone; it stays open after recording.
+    if (!room) {
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            sampleRate: wsSampleRate,
+            echoCancellation: true,
+            noiseSuppression: true,
+          },
+        });
+      } catch (e) {
+        showToast('Microphone access was denied — allow it in your browser to record');
+        return;
+      }
     }
 
     var AudioContextImpl = window.AudioContext || window.webkitAudioContext;
     audioCtx = new AudioContextImpl({ sampleRate: wsSampleRate });
-    audioMixer = HimsWsStream.createPCM16Mixer(audioCtx, function (int16) {
+    var createAudio = room ? HimsWsStream.createPCM16Stereo : HimsWsStream.createPCM16Mixer;
+    audioMixer = createAudio(audioCtx, function (int16) {
       if (!capturing || !wsSession) return;
       wsSession.sendPCM16(int16.buffer);
     });
-    audioMixer.addSource('microphone', micStream);
-    if (googleMeetStream) audioMixer.addSource('google-meet', googleMeetStream);
+    if (room) {
+      audioMixer.setSource(0, room.localStream());   // Doctor
+      audioMixer.setSource(1, room.patientStream()); // Patient
+    } else {
+      audioMixer.addSource('microphone', micStream);
+      if (googleMeetStream) audioMixer.addSource('google-meet', googleMeetStream);
+    }
     if (audioCtx.state === 'suspended') await audioCtx.resume();
 
     var liveUrl = new URL(aiWsUrl);
     liveUrl.searchParams.set('lang', langSelect.value);
+    if (room) liveUrl.searchParams.set('channels', '2');
     wsSession = HimsWsStream.createSession(liveUrl.toString(), {
       onStatus: handleWsStatus,
       onLive: handleWsLive,
@@ -1024,8 +1042,8 @@
     teardownAudioGraph();
     releaseGoogleMeet();
     if (wsSession) wsSession.end();
-    transcriptLive.innerHTML = '';
-    if (!transcriptBox.querySelector('.dynamic-line')) {
+    // Live text stays on screen until the final result replaces it.
+    if (!transcriptBox.querySelector('.dynamic-line') && !transcriptLive.textContent.replace('▍', '')) {
       transcriptPlaceholder.classList.remove('hidden');
     }
     setState('processing');
@@ -1061,6 +1079,17 @@
   btnStop.addEventListener('click', function () {
     if (STATE === 'listening' || STATE === 'paused') stopRecording();
   });
+
+  // Used by meet-doctor.js to run the recorder as the assistant in the call.
+  window.HimsRecorder = {
+    state: function () { return STATE; },
+    start: startRecording,
+    pause: pauseRecording,
+    resume: resumeRecording,
+    setPatientAudio: function (stream) {
+      if (audioMixer && audioMixer.setSource) audioMixer.setSource(1, stream);
+    },
+  };
 
   updateGoogleMeetUi();
   if (googleMeetButton) googleMeetButton.addEventListener('click', connectGoogleMeet);

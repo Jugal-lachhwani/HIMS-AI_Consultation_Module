@@ -32,8 +32,8 @@ $language = $_POST['language'] ?? 'en-IN';
 $sourceInput = $_POST['source'] ?? 'manual';
 $source = in_array($sourceInput, ['manual', 'doctor_requested', 'batch'], true) ? $sourceInput : 'manual';
 
-$stmt = $pdo->prepare('SELECT id FROM patients WHERE id = ?');
-$stmt->execute([$patientId]);
+$stmt = $pdo->prepare('SELECT id FROM patients WHERE id = ? AND created_by_doctor_id = ?');
+$stmt->execute([$patientId, doctor_id()]);
 if (!$stmt->fetch()) {
     header('Location: /intake/calls.php');
     exit;

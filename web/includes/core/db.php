@@ -211,6 +211,31 @@ $pdo->exec('
 ');
 $pdo->exec("INSERT OR IGNORE INTO telephony_settings (id) VALUES (1)");
 
+// Online consultation room: one link per visit, plus the WebRTC connection messages.
+$pdo->exec('
+    CREATE TABLE IF NOT EXISTS meet_rooms (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        token         TEXT NOT NULL UNIQUE,
+        visit_id      INTEGER NOT NULL REFERENCES visits(id),
+        doctor_id     INTEGER NOT NULL REFERENCES doctors(id),
+        guest_id      TEXT NOT NULL DEFAULT \'\',
+        guest_seen_at TEXT,
+        admitted      INTEGER NOT NULL DEFAULT 0,
+        ended_at      TEXT,
+        created_at    TEXT NOT NULL DEFAULT (datetime(\'now\'))
+    );
+');
+$pdo->exec('
+    CREATE TABLE IF NOT EXISTS meet_signals (
+        id       INTEGER PRIMARY KEY AUTOINCREMENT,
+        room_id  INTEGER NOT NULL REFERENCES meet_rooms(id),
+        guest_id TEXT NOT NULL,
+        sender   TEXT NOT NULL,
+        type     TEXT NOT NULL,
+        payload  TEXT NOT NULL
+    );
+');
+
 /**
  * Seed one published agent script mirroring the fixed scripts' structure, so
  * dynamic-mode calls have sensible content immediately. Only runs once — no-ops

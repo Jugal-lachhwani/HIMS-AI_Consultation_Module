@@ -23,6 +23,16 @@ function require_login(): void
     }
 }
 
+/**
+ * The signed-in doctor's id. Patients, visits and intake calls are private to the
+ * account that owns them, so every query on those tables must filter by this.
+ * Returns an int, which makes it safe to interpolate into SQL.
+ */
+function doctor_id(): int
+{
+    return (int) ($_SESSION['doctor_id'] ?? 0);
+}
+
 function current_doctor(PDO $pdo): ?array
 {
     if (empty($_SESSION['doctor_id'])) {

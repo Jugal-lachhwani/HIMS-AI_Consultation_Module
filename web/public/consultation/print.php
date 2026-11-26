@@ -34,6 +34,10 @@ if ($visit_id <= 0) {
     exit('Invalid visit.');
 }
 
+// A signed-in doctor may only open their own visits. The PDF token is already
+// scoped to a single visit.
+$ownerClause = $tokenAuthorized ? '' : 'AND v.doctor_id = ' . doctor_id();
+
 $stmt = $pdo->prepare('
     SELECT p.name, p.age, p.gender, p.uhid,
            v.visit_no, v.visit_datetime,
@@ -43,8 +47,7 @@ $stmt = $pdo->prepare('
     JOIN patients p ON p.id = v.patient_id
     JOIN doctors  d ON d.id = v.doctor_id
     LEFT JOIN consultations c ON c.visit_id = v.id
-    WHERE v.id = ?
-');
+    WHERE v.id = ? ' . $ownerClause);
 $stmt->execute([$visit_id]);
 $row = $stmt->fetch(PDO::FETCH_ASSOC);
 

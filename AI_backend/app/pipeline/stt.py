@@ -295,7 +295,13 @@ class SarvamStreamingSTT:
         language: str = "hi-IN",
         model: str = "saaras:v3",
         sample_rate: int = 16000,
+        speaker: str = "",
+        segments: list[str] | None = None,
     ) -> None:
+        """
+        speaker/segments: used by TwoSpeakerSTT. Each utterance is prefixed with
+        the speaker's name and collected in a list shared with the other stream.
+        """
         if not api_key:
             raise ValueError("SARVAM_API_KEY is not set. Cannot use SarvamStreamingSTT.")
 
@@ -308,7 +314,8 @@ class SarvamStreamingSTT:
         self._ws = None
         self._resample_state = None  # threaded across send_audio() calls
         self._reader: asyncio.Task | None = None
-        self._segments: list[str] = []
+        self.speaker = speaker
+        self._segments: list[str] = [] if segments is None else segments
         self._last_received = 0.0
         self._on_transcript: Callable[[], Awaitable[None]] | None = None
 
@@ -369,7 +376,7 @@ class SarvamStreamingSTT:
                 transcript = (getattr(msg.data, "transcript", "") or "").strip()
                 if not transcript:
                     continue
-                self._segments.append(transcript)
+                self._segments.append(f"{self.speaker}: {transcript}" if self.speaker else transcript)
                 self._last_received = time.monotonic()
                 if self._on_transcript is not None:
                     await self._on_transcript()
@@ -379,7 +386,7 @@ class SarvamStreamingSTT:
     @property
     def pending_transcript(self) -> str:
         """Text received but not yet taken for documentation."""
-        return " ".join(self._segments)
+        return ("\n" if self.speaker else " ").join(self._segments)
 
     def take_transcript(self) -> str:
         """Return everything received since the previous call."""
@@ -419,6 +426,51 @@ class SarvamStreamingSTT:
 
 
 # ---------------------------------------------------------------------------
+# Two speakers, one audio source each (online consultation room)
+# ---------------------------------------------------------------------------
+
+class TwoSpeakerSTT:
+    """
+    Live STT for interleaved stereo PCM16: left channel is the doctor, right
+    channel is the patient. Each channel has its own streaming connection, so
+    the speaker label comes from the audio source rather than from guesswork.
+    Utterances from both are collected in one list, in the order received.
+    """
+
+    def __init__(self, api_key: str, language: str, model: str, sample_rate: int) -> None:
+        self._segments: list[str] = []
+        self._doctor, self._patient = (
+            SarvamStreamingSTT(
+                api_key=api_key, language=language, model=model,
+                sample_rate=sample_rate, speaker=speaker, segments=self._segments,
+            )
+            for speaker in ("Doctor", "Patient")
+        )
+
+    async def connect(self, on_transcript: Callable[[], Awaitable[None]] | None = None) -> None:
+        await asyncio.gather(self._doctor.connect(on_transcript), self._patient.connect(on_transcript))
+
+    async def send_audio(self, pcm_bytes: bytes) -> None:
+        await asyncio.gather(
+            self._doctor.send_audio(audioop.tomono(pcm_bytes, 2, 1, 0)),
+            self._patient.send_audio(audioop.tomono(pcm_bytes, 2, 0, 1)),
+        )
+
+    @property
+    def pending_transcript(self) -> str:
+        return self._doctor.pending_transcript
+
+    def take_transcript(self) -> str:
+        return self._doctor.take_transcript()
+
+    async def finish(self) -> None:
+        await asyncio.gather(self._doctor.finish(), self._patient.finish())
+
+    async def close(self) -> None:
+        await asyncio.gather(self._doctor.close(), self._patient.close())
+
+
+# ---------------------------------------------------------------------------
 # Null STT — for testing without an STT API key
 # ---------------------------------------------------------------------------
 
@@ -452,7 +504,7 @@ def create_stt(
     channels: int = 1,
     bit_depth: int = 16,
     mode: str = "streaming",
-) -> SarvamStreamingSTT | SarvamSTT | NullSTT:
+) -> SarvamStreamingSTT | TwoSpeakerSTT | SarvamSTT | NullSTT:
     """
     Return the Sarvam STT adapter matching `mode`, or NullSTT if no API key is set
     (allows the pipeline to run, with placeholder text, even without Sarvam).
@@ -460,6 +512,8 @@ def create_stt(
     mode="streaming" (default): SarvamStreamingSTT — real-time, for live mic audio,
         which arrives paced at roughly real-time speed so the streaming engine can
         keep up.
+    mode="two_speaker": TwoSpeakerSTT — streaming, for stereo audio with one
+        speaker per channel.
     mode="batch": SarvamSTT — REST, for already-recorded file uploads. Uploaded
         audio is sent to this backend far faster than real time (whole file in
         seconds), which the streaming API cannot transcribe correctly — flush()
@@ -479,6 +533,8 @@ def create_stt(
             channels=channels,
             bit_depth=bit_depth,
         )
+    if mode == "two_speaker":
+        return TwoSpeakerSTT(api_key=api_key, language=language, model=model, sample_rate=sample_rate)
     return SarvamStreamingSTT(
         api_key=api_key,
         language=language,

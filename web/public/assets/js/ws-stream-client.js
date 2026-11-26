@@ -103,6 +103,60 @@
     };
   }
 
+  /**
+   * Two sources kept apart, as interleaved stereo PCM16: channel 0 and channel 1.
+   * Used by the online consultation room (doctor, patient).
+   */
+  function createPCM16Stereo(audioContext, onPCM16) {
+    var sources = {};
+    var merger = audioContext.createChannelMerger(2);
+    var processor = audioContext.createScriptProcessor(4096, 2, 1);
+    var muteNode = audioContext.createGain();
+    muteNode.gain.value = 0;
+
+    processor.onaudioprocess = function (event) {
+      var left = event.inputBuffer.getChannelData(0);
+      var right = event.inputBuffer.getChannelData(1);
+      var both = new Float32Array(left.length * 2);
+      for (var i = 0; i < left.length; i++) {
+        both[2 * i] = left[i];
+        both[2 * i + 1] = right[i];
+      }
+      onPCM16(floatTo16BitPCM(both));
+    };
+    merger.connect(processor);
+    processor.connect(muteNode);
+    muteNode.connect(audioContext.destination);
+
+    function setSource(channel, stream) {
+      if (sources[channel]) {
+        sources[channel].forEach(function (node) { node.disconnect(); });
+        delete sources[channel];
+      }
+      if (!stream) return;
+      var node = audioContext.createMediaStreamSource(stream);
+      var mono = audioContext.createGain();
+      mono.channelCount = 1;
+      mono.channelCountMode = 'explicit';
+      mono.channelInterpretation = 'speakers';
+      node.connect(mono);
+      mono.connect(merger, 0, channel);
+      sources[channel] = [node, mono];
+    }
+
+    return {
+      setSource: setSource,
+      close: function () {
+        setSource(0, null);
+        setSource(1, null);
+        processor.onaudioprocess = null;
+        merger.disconnect();
+        processor.disconnect();
+        muteNode.disconnect();
+      },
+    };
+  }
+
   function createSession(wsUrl, callbacks) {
     callbacks = callbacks || {};
     var ws = new WebSocket(wsUrl);
@@ -186,6 +240,7 @@
     floatTo16BitPCM: floatTo16BitPCM,
     decodeFileToPCM16: decodeFileToPCM16,
     createPCM16Mixer: createPCM16Mixer,
+    createPCM16Stereo: createPCM16Stereo,
     createSession: createSession,
   };
 })();

@@ -554,3 +554,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
   #mic-btn.is-listening, #mic-pulse.is-active, #mic-pulse-2.is-active, .wave-bar.is-active,
   .animate-ping, .transcript-cursor { animation: none !important; }
 }
+
+/* Online consultation room (doctor's workspace) */
+.meet-stage:not([hidden]) { position: relative; background: #111; border-radius: 10px; overflow: hidden; aspect-ratio: 4 / 3; }
+.meet-stage video { width: 100%; height: 100%; object-fit: cover; }
+.meet-stage #meet-local { position: absolute; right: 6px; bottom: 6px; width: 30%; height: auto; border-radius: 6px; border: 1px solid #fff6; }
+#meet-link-row[hidden], #meet-room-card [hidden] { display: none; }
+#transcript-live { white-space: pre-line; } /* one line per speaker in the online consultation room */
