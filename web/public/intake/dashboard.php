@@ -74,6 +74,17 @@ require __DIR__ . '/../../includes/layout/app-shell-head.php';
     <a href="/intake/calls.php" class="action-btn action-btn-primary"><?= icon('plus', 'w-4 h-4') ?> <span>New intake call</span></a>
   </div>
 
+  <?php if (isset($_GET['scheduled'])): ?>
+    <?php $scheduledCount = max(0, (int) $_GET['scheduled']); ?>
+    <div class="card p-4 text-[13px]" role="status">
+      <?php if ($scheduledCount): ?>
+        <?= $scheduledCount ?> call<?= $scheduledCount === 1 ? '' : 's' ?> added to the queue. Open one from the table below to run it.
+      <?php else: ?>
+        No calls were scheduled. Check the patient list and consent settings in the <a class="underline" href="/intake/queue.php">queue</a>.
+      <?php endif; ?>
+    </div>
+  <?php endif; ?>
+
   <!-- Stat tiles -->
   <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
     <div class="card p-4">

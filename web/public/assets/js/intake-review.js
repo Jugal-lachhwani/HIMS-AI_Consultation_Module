@@ -106,6 +106,17 @@
   var btnSaveDraft = document.getElementById('btn-save-draft');
   if (btnSaveDraft) btnSaveDraft.addEventListener('click', function () { saveDraft(false); });
 
+  // Once approved or discarded, the decision is final.
+  function lockDecision() {
+    ['btn-approve', 'btn-discard'].forEach(function (id) {
+      var button = document.getElementById(id);
+      if (!button) return;
+      button.disabled = true;
+      button.classList.add('opacity-40', 'pointer-events-none');
+    });
+  }
+  if (reviewStatus !== 'pending') lockDecision();
+
   var btnApprove = document.getElementById('btn-approve');
   if (btnApprove) {
     btnApprove.addEventListener('click', function () {
@@ -122,11 +133,10 @@
             badge.className = 'state-badge state-completed';
             badge.textContent = 'Approved';
             var printUrl = '/consultation/print.php?visit_id=' + encodeURIComponent(visitId) + '&autoprint=1';
-            ['btn-print', 'btn-pdf'].forEach(function (id) {
-              var a = document.getElementById(id);
-              a.href = printUrl;
-              a.classList.remove('pointer-events-none', 'opacity-40');
-            });
+            var printLink = document.getElementById('btn-print');
+            printLink.href = printUrl;
+            printLink.classList.remove('pointer-events-none', 'opacity-40');
+            reviewStatus = 'approved';
             showToast('Approved — attached to visit');
           } else {
             showToast(res.error || 'Could not approve');
@@ -135,6 +145,7 @@
         .finally(function () {
           btnApprove.disabled = false;
           btnApprove.textContent = 'Approve & attach to visit';
+          if (reviewStatus !== 'pending') lockDecision();
         });
     });
   }
@@ -148,25 +159,13 @@
           var badge = document.getElementById('review-status-badge');
           badge.className = 'state-badge state-ready';
           badge.textContent = 'Discarded';
+          reviewStatus = 'discarded';
+          lockDecision();
           showToast('Draft discarded');
         } else {
           showToast(res.error || 'Could not discard');
         }
       });
-    });
-  }
-
-  var btnSms = document.getElementById('btn-sms');
-  if (btnSms) {
-    btnSms.addEventListener('click', function () {
-      var number = window.prompt('Enter phone number to send SMS to:');
-      if (!number) return;
-      var state = collectState();
-      var lines = ['AI Intake Summary'];
-      if (state.chief_complaint && state.chief_complaint.text) lines.push('Complaint: ' + state.chief_complaint.text);
-      if (state.current_medication && state.current_medication.text) lines.push('Current medication: ' + state.current_medication.text);
-      if (state.drug_allergy && state.drug_allergy.text) lines.push('Allergies: ' + state.drug_allergy.text);
-      window.location.href = 'sms:' + encodeURIComponent(number) + '?body=' + encodeURIComponent(lines.join('\n'));
     });
   }
 })();

@@ -10,7 +10,8 @@
   var callMode = body.dataset.callMode === 'fixed' ? 'fixed' : 'dynamic';
   var initData = window.__intakeMonitorInit || { steps: [], scenario_text: '', patient_name: '' };
   var wsUrl = callMode === 'fixed'
-    ? body.dataset.aiWsIntakeUrl + '?mode=fixed&script=' + encodeURIComponent(body.dataset.scriptKey || '')
+    ? body.dataset.aiWsIntakeUrl + '?mode=fixed&script=' + encodeURIComponent(body.dataset.scriptKey || '') +
+      '&patient=' + encodeURIComponent(initData.patient_name || '') + '&doctor=' + encodeURIComponent(initData.doctor_name || '')
     : body.dataset.aiWsIntakeUrl + '?mode=dynamic';
   var csrfToken = body.dataset.csrfToken;
 
@@ -228,18 +229,29 @@
     logEvent('red_flag_detected', flag);
   }
 
+  /* Leaving before the call finishes puts it back in the queue, so it isn't shown as live forever. */
+  var finished = false;
+  window.addEventListener('pagehide', function () {
+    if (finished) return;
+    navigator.sendBeacon('/api/intake/save-call.php', new URLSearchParams({
+      csrf_token: csrfToken, call_id: callId, status: 'queued', current_step: 'identity',
+    }));
+  });
+
   /* ---------------- WS session ---------------- */
 
   var session = window.HimsWsIntakeClient.createIntakeSession(wsUrl, {
     onOpen: function () {
       setCallStatus('Connected', 'state-listening');
       if (callMode === 'dynamic') {
-        session.initScript(initData.steps, initData.scenario_text, initData.patient_name);
+        session.initScript(initData);
       }
     },
     onCallStatus: function (data) {
       humanTakenOver = !!data.human_taken_over;
       if (data.status === 'held') {
+        clearInterval(timerInterval);
+        timerInterval = null; // restarted by the next "in progress" status
         setCallStatus('On hold', 'state-processing');
       } else if (humanTakenOver) {
         setCallStatus('Human taken over', 'state-processing');
@@ -272,6 +284,7 @@
       showRedFlagBanner(data.flag || {});
     },
     onFinal: function (data) {
+      finished = true;
       clearInterval(timerInterval);
       setCallStatus('Completed', 'state-completed');
       var result = data.result || {};
@@ -321,20 +334,6 @@
 
   document.getElementById('btn-barge-in').addEventListener('click', bargeIn);
   document.getElementById('btn-redflag-bargein').addEventListener('click', bargeIn);
-
-  document.getElementById('btn-notify-doctor').addEventListener('click', function () {
-    logEvent('notify_doctor', {});
-    this.textContent = 'Notified';
-    this.disabled = true;
-  });
-
-  var muted = false;
-  document.getElementById('btn-mute').addEventListener('click', function () {
-    muted = !muted;
-    session[muted ? 'mute' : 'unmute']();
-    logEvent(muted ? 'mute' : 'unmute', {});
-    this.textContent = muted ? 'Unmute AI' : 'Mute AI';
-  });
 
   var held = false;
   document.getElementById('btn-hold').addEventListener('click', function () {

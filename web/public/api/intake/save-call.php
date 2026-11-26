@@ -47,6 +47,11 @@ if (!in_array($status, ['queued', 'in_progress', 'completed', 'failed'], true)) 
 $isFirstCompletion = $status === 'completed' && $existing['status'] !== 'completed' && $existing['ai_original_state'] === '';
 $aiOriginalStateClause = $isFirstCompletion ? ', ai_original_state = ?' : '';
 
+// A late "back to queue" from a closing monitor page must not reopen a finished call.
+if ($existing['status'] === 'completed' && $status !== 'completed') {
+    respond(200, ['success' => true]);
+}
+
 foreach (['transcript', 'state', 'red_flags', 'tasks'] as $jsonField) {
     $value = $_POST[$jsonField] ?? '';
     if ($value !== '' && json_decode($value) === null) {

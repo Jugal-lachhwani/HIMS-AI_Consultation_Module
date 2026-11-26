@@ -23,7 +23,7 @@ from ..prompts.interactions import build_interaction_messages
 from ..prompts.transcript import build_transcript_messages
 from ..prompts.intake_system import get_intake_system_prompt
 from ..prompts.red_flags import build_red_flag_messages
-from ..prompts.agent_turn import build_agent_turn_messages
+from ..prompts.agent_turn import build_agent_turn_messages, build_consent_check_messages
 from ..prompts.patient_turn import build_patient_turn_messages
 
 logger = logging.getLogger(__name__)
@@ -157,6 +157,7 @@ class LLMProcessor:
         step_instruction: str,
         transcript_so_far: list[dict[str, Any]],
         patient_name: str = "",
+        **context: str,
     ) -> tuple[str, dict[str, float]]:
         """
         Dynamic-mode only (DynamicIntakeCallSession): the AI agent's actual spoken
@@ -164,7 +165,7 @@ class LLMProcessor:
         LLMError on failure — the caller (dynamic session) decides how to degrade,
         since there's no sensible empty-string fallback for "what the agent says."
         """
-        messages = build_agent_turn_messages(step_instruction, transcript_so_far, patient_name)
+        messages = build_agent_turn_messages(step_instruction, transcript_so_far, patient_name, **context)
         return await self._client.generate_agent_turn(messages)
 
     async def generate_patient_turn(
@@ -172,10 +173,20 @@ class LLMProcessor:
         scenario_text: str,
         transcript_so_far: list[dict[str, Any]],
         agent_question: str,
+        language: str = "English",
     ) -> tuple[str, dict[str, float]]:
         """Dynamic-mode only: the LLM-simulated patient's reply. Raises LLMError on failure."""
-        messages = build_patient_turn_messages(scenario_text, transcript_so_far, agent_question)
+        messages = build_patient_turn_messages(scenario_text, transcript_so_far, agent_question, language)
         return await self._client.generate_patient_turn(messages)
+
+    async def check_consent(
+        self, transcript_so_far: list[dict[str, Any]]
+    ) -> tuple[bool, dict[str, float]]:
+        """Dynamic-mode only: True only if the patient clearly agreed to recording."""
+        answer, metrics = await self._client.generate_agent_turn(
+            build_consent_check_messages(transcript_so_far), label="consent_check"
+        )
+        return answer.strip().upper().startswith("GRANTED"), metrics
 
     async def structure_transcript_chunk(
         self, existing_turns: list[dict[str, Any]], new_chunk_transcript: str

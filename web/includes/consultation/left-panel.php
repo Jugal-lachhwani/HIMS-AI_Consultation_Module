@@ -146,20 +146,4 @@
       </ul>
     </div>
   <?php endif; ?>
-
-  <!-- Voice commands -->
-  <div class="card p-5 sm:p-6">
-    <h2 class="font-semibold text-sm mb-3 flex items-center gap-2">
-      <?= icon('sparkles', 'w-4 h-4 text-[var(--primary)]') ?> Voice Commands
-    </h2>
-    <ul class="space-y-2">
-      <?php foreach ($voice_commands as $cmd): ?>
-        <li>
-          <button type="button" class="voice-command-btn w-full text-left px-2 py-1.5 rounded-md bg-[var(--surface-2)] hover:bg-[var(--border)] font-mono text-[11px] text-[var(--text)] cursor-pointer transition-colors duration-150" data-command="<?= htmlspecialchars($cmd['command']) ?>">
-            "<?= htmlspecialchars($cmd['label']) ?>"
-          </button>
-        </li>
-      <?php endforeach; ?>
-    </ul>
-  </div>
 </section>

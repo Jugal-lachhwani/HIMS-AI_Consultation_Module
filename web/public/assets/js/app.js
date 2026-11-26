@@ -75,8 +75,6 @@
   var consultationMode = document.body.dataset.consultationMode || 'direct';
   var visitId = document.body.dataset.visitId || '';
   var csrfToken = document.body.dataset.csrfToken || '';
-  var generateBtn = document.getElementById('btn-generate-consultation');
-  var generateLabel = document.getElementById('btn-generate-label');
   var generateStatus = document.getElementById('ai-generate-status');
   var suggestionsList = document.getElementById('ai-suggestions-list');
   var usageFinalBadge = document.getElementById('usage-final-badge');
@@ -193,7 +191,7 @@
       if (!card) return;
 
       var input = card.querySelector('.vital-value');
-      if (input) {
+      if (input && !doctorEdited.has('vital:' + label)) {
         input.value = vital.value || '';
         markAiGenerated(input);
       }
@@ -205,9 +203,65 @@
     if (field) field.removeAttribute('data-reviewed');
   }
 
+  /* ---------------- What the doctor changed by hand: AI updates leave it alone ---------------- */
+  var doctorEdited = new Set(); // single-value fields
+  var listEdits = {};           // list fields: items the doctor added or removed/unticked
+
+  function listEdit(name) {
+    return listEdits[name] || (listEdits[name] = { added: new Set(), removed: new Set() });
+  }
+
+  function editKey(el) {
+    if (el.classList.contains('vital-value')) return 'vital:' + el.closest('[data-vital-card]').dataset.vitalCard;
+    if (el.getAttribute('aria-label') === 'Systemic Examination') return 'systemic';
+    return el.getAttribute('data-ai-field') || '';
+  }
+
+  // isTrusted is true only for real typing, not for the events this script dispatches.
+  document.addEventListener('input', function (e) {
+    if (!e.isTrusted || !e.target.closest) return;
+    var row = e.target.closest('#rx-table-body tr');
+    if (row) { row.dataset.doctor = '1'; return; }
+    var key = editKey(e.target);
+    if (key) doctorEdited.add(key);
+  });
+
+  function itemText(el) {
+    var body = el.querySelector('.flex-1');
+    return (body || el).textContent.trim();
+  }
+
+  // Remember removals (captured before the chip leaves the page).
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest) return;
+    var rowBtn = e.target.closest('.rx-row-remove');
+    if (rowBtn) {
+      var tr = rowBtn.closest('tr');
+      [tr.dataset.aiName, tr.querySelector('input').value].forEach(function (name) {
+        if (name) listEdit('rx').removed.add(name.trim().toLowerCase());
+      });
+      return;
+    }
+    var removeBtn = e.target.closest('.chip-remove');
+    var item = removeBtn && removeBtn.closest('.chip, .advice-item');
+    var list = item && item.closest('[data-ai-field]');
+    if (list) {
+      var edit = listEdit(list.getAttribute('data-ai-field'));
+      edit.added.delete(itemText(item));
+      edit.removed.add(itemText(item));
+    }
+  }, true);
+
+  function withDoctorEdits(name, items) {
+    var edit = listEdit(name);
+    var kept = items.filter(function (item) { return !edit.removed.has(String(item).trim()); });
+    edit.added.forEach(function (item) { if (kept.indexOf(item) === -1) kept.push(item); });
+    return kept;
+  }
+
   function setTextField(name, value) {
     var field = document.querySelector('[data-ai-field="' + name + '"]');
-    if (!field) return;
+    if (!field || doctorEdited.has(name)) return;
     field.value = value || '';
     field.dispatchEvent(new Event('input', { bubbles: true }));
     markAiGenerated(field);
@@ -239,6 +293,12 @@
   function wireSelectableChip(chip) {
     chip.addEventListener('click', function () {
       chip.classList.toggle('is-selected');
+      var list = chip.closest('[data-ai-field]');
+      if (list) {
+        var removed = listEdit(list.getAttribute('data-ai-field')).removed;
+        if (chip.classList.contains('is-selected')) removed.delete(chip.textContent.trim());
+        else removed.add(chip.textContent.trim());
+      }
       chip.setAttribute('aria-pressed', chip.classList.contains('is-selected') ? 'true' : 'false');
       var field = chip.closest('.ai-field');
       if (field) field.dataset.reviewed = 'true';
@@ -261,7 +321,7 @@
     if (!container) return;
     container.innerHTML = '';
 
-    var items = Array.isArray(source) ? source : splitClinicalList(source);
+    var items = withDoctorEdits(fieldName, Array.isArray(source) ? source : splitClinicalList(source));
     if (!items.length) {
       renderEmpty(container, emptyMessage);
       markAiGenerated(container);
@@ -272,6 +332,14 @@
       container.appendChild(createRemovableChip(item));
     });
     markAiGenerated(container);
+  }
+
+  function markUnticked(name, chip, label) {
+    if (listEdit(name).removed.has(String(label).trim())) {
+      chip.classList.remove('is-selected');
+      chip.setAttribute('aria-pressed', 'false');
+    }
+    return chip;
   }
 
   function renderIcd10(codes) {
@@ -287,7 +355,7 @@
 
     codes.forEach(function (entry) {
       var label = [entry.code, entry.description].filter(Boolean).join(' - ');
-      if (label) container.appendChild(createSelectableChip(label, 'chip-selectable'));
+      if (label) container.appendChild(markUnticked('icd10', createSelectableChip(label, 'chip-selectable'), label));
     });
     if (!container.children.length) renderEmpty(container, 'No ICD-10 code returned.');
     markAiGenerated(container);
@@ -306,7 +374,7 @@
     }
 
     items.forEach(function (item) {
-      container.appendChild(createSelectableChip(item, 'chip-checkbox'));
+      container.appendChild(markUnticked('investigations', createSelectableChip(item, 'chip-checkbox'), item));
     });
     markAiGenerated(container);
   }
@@ -371,15 +439,23 @@
     var tableBody = document.getElementById('rx-table-body');
     if (!tableBody) return;
 
-    tableBody.innerHTML = '';
-    if (!Array.isArray(medications) || !medications.length) {
-      markAiGenerated(tableBody);
-      return;
-    }
-
-    medications.forEach(function (medication) {
-      tableBody.appendChild(createRxRow(medication));
+    var doctorRows = Array.prototype.slice.call(tableBody.querySelectorAll('tr[data-doctor]'));
+    var taken = new Set(listEdit('rx').removed);
+    doctorRows.forEach(function (tr) {
+      [tr.dataset.aiName, tr.querySelector('input').value].forEach(function (name) {
+        if (name) taken.add(name.trim().toLowerCase());
+      });
     });
+
+    tableBody.innerHTML = '';
+    (Array.isArray(medications) ? medications : []).forEach(function (medication) {
+      var name = String(medication.medicine || '').trim().toLowerCase();
+      if (name && taken.has(name)) return;
+      var tr = createRxRow(medication);
+      tr.dataset.aiName = name;
+      tableBody.appendChild(tr);
+    });
+    doctorRows.forEach(function (tr) { tableBody.appendChild(tr); });
     markAiGenerated(tableBody);
   }
 
@@ -388,7 +464,7 @@
     if (!list) return;
     list.innerHTML = '';
 
-    var items = Array.isArray(source) ? source : splitClinicalList(source);
+    var items = withDoctorEdits('advice', Array.isArray(source) ? source : splitClinicalList(source));
     items.forEach(function (item) {
       list.appendChild(createAdviceItem(item));
     });
@@ -397,24 +473,18 @@
 
   function clearStructuredMockFields() {
     document.querySelectorAll('.vital-value').forEach(function (field) {
+      if (doctorEdited.has(editKey(field))) return;
       field.value = '';
       markAiGenerated(field);
     });
 
     var systemicExam = document.querySelector('textarea[aria-label="Systemic Examination"]');
-    if (systemicExam) {
+    if (systemicExam && !doctorEdited.has('systemic')) {
       systemicExam.value = '';
       systemicExam.dispatchEvent(new Event('input', { bubbles: true }));
       markAiGenerated(systemicExam);
     }
 
-    var tableBody = document.getElementById('rx-table-body');
-    if (tableBody) {
-      tableBody.innerHTML = '';
-      markAiGenerated(tableBody);
-    }
-
-    setTextField('follow_up_date', '');
   }
 
   function renderSuggestions(data) {
@@ -537,7 +607,7 @@
     );
 
     var systemicExam = document.querySelector('textarea[aria-label="Systemic Examination"]');
-    if (systemicExam) {
+    if (systemicExam && !doctorEdited.has('systemic')) {
       systemicExam.value = examination.systemic_examination || '';
       systemicExam.dispatchEvent(new Event('input', { bubbles: true }));
       markAiGenerated(systemicExam);
@@ -558,9 +628,8 @@
     );
   }
 
-  function setGenerateUi(isLoading, message) {
-    if (generateLabel) generateLabel.textContent = isLoading ? 'Generating...' : 'Generate AI Consultation';
-    if (generateStatus) generateStatus.textContent = message || 'Consultation is generated automatically from your recording or uploaded audio.';
+  function setGenerateStatus(message) {
+    if (generateStatus) generateStatus.textContent = message;
   }
 
   function animateConfidenceBars() {
@@ -570,12 +639,6 @@
       el.classList.add('is-animated');
     });
   }
-
-  // "Generate AI Consultation" is no longer a standalone action — extraction
-  // is driven entirely by the live/streamed audio (mic or upload). The
-  // button/status line are kept as a shared status display for both flows.
-  if (generateBtn) generateBtn.disabled = true;
-  setGenerateUi(false);
 
   /* ---------------- Autosave simulation ---------------- */
   var autosaveText = document.getElementById('autosave-text');
@@ -608,6 +671,8 @@
       }) + ' <button type="button" class="chip-remove" aria-label="Remove ' + val + '">' +
         '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
       list.appendChild(chip);
+      listEdit('past_history').added.add(val);
+      listEdit('past_history').removed.delete(val);
       input.value = '';
       input.focus();
       list.closest('.ai-field').dataset.reviewed = 'true';
@@ -641,6 +706,8 @@
         '<span class="flex-1">' + safe + '</span>' +
         '<button type="button" class="chip-remove" aria-label="Remove advice"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
       list.appendChild(li);
+      listEdit('advice').added.add(val);
+      listEdit('advice').removed.delete(val);
       input.value = '';
       input.focus();
       list.closest('.ai-field').dataset.reviewed = 'true';
@@ -661,6 +728,7 @@
   var rxBody = document.getElementById('rx-table-body');
   document.getElementById('rx-add-row').addEventListener('click', function () {
     var tr = createRxRow();
+    tr.dataset.doctor = '1';
     rxBody.appendChild(tr);
     tr.querySelector('input').focus();
     rxBody.closest('.ai-field').dataset.reviewed = 'true';
@@ -676,9 +744,12 @@
       var days = parseInt(btn.dataset.days, 10);
       var d = new Date();
       d.setDate(d.getDate() + days);
-      var iso = d.toISOString().slice(0, 10);
+      // Local date parts: toISOString() is UTC and gives yesterday just after midnight in India.
+      var iso = [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+        .map(function (n) { return String(n).padStart(2, '0'); }).join('-');
       var dateInput = btn.closest('article').querySelector('input[type="date"]');
       dateInput.value = iso;
+      doctorEdited.add('follow_up_date');
       btn.closest('.ai-field').dataset.reviewed = 'true';
     });
   });
@@ -795,6 +866,7 @@
   }
 
   function renderTranscriptTurns(turns) {
+    transcriptTurns = Array.isArray(turns) ? turns : [];
     transcriptBox.querySelectorAll('.dynamic-line').forEach(function (el) { el.remove(); });
     if (!Array.isArray(turns) || !turns.length) {
       transcriptPlaceholder.classList.remove('hidden');
@@ -907,17 +979,126 @@
     }
   }
 
+  /* ---------------- AI results: add to what is already on the page, never erase it ---------------- */
+  var priorNote = null;      // the note as it stood when the current recording or upload began
+  var aiMeta = {};           // per-section confidence and suggestions, saved with the note
+  var transcriptTurns = [];
+  var drugInteractions = null;
+
+  function rememberPriorNote() {
+    var form = collectConsultationForm();
+    var hasContent = transcriptTurns.length > 0 || Object.keys(SECTION_TITLES).some(function (key) {
+      return noteHasContent(form[key]);
+    });
+    priorNote = hasContent ? JSON.parse(JSON.stringify(form)) : null;
+  }
+
+  function noteHasContent(section) {
+    return !!section && Object.keys(section).some(function (k) {
+      var v = section[k];
+      if (k === 'suggestions' || k === 'confidence') return false;
+      return Array.isArray(v) ? v.length > 0 : !!String(v || '').trim();
+    });
+  }
+
+  function joinText(before, after, separator) {
+    before = String(before || '').trim();
+    after = String(after || '').trim();
+    if (!after || before.indexOf(after) !== -1) return before;
+    if (!before || after.indexOf(before) !== -1) return after;
+    return before + separator + after;
+  }
+
+  function unionBy(before, after, keyOf) {
+    var seen = new Map();
+    (before || []).concat(after || []).forEach(function (item) {
+      var key = String(keyOf(item) || '').trim().toLowerCase();
+      seen.set(key || seen.size, item); // a later (newer) entry replaces an earlier one
+    });
+    return Array.from(seen.values());
+  }
+
+  function mergeWithPrior(result) {
+    if (!priorNote) return result;
+    var merged = {};
+    var same = function (x) { return x; };
+    Object.keys(SECTION_TITLES).forEach(function (key) {
+      var old = priorNote[key] || {};
+      var now = result[key] || {};
+      var section = Object.assign({}, old);
+      var oneLine = key === 'diagnosis' || key === 'drug_allergy';
+      section.text = joinText(old.text, sectionText(now), oneLine ? '; ' : '\n');
+      if (key === 'past_history' || key === 'investigations' || key === 'advice') {
+        section.text = '';
+        section.items = unionBy(old.items, sectionItems(now), same);
+      } else if (key === 'family_history' || key === 'chief_complaint' || key === 'history_of_present_illness' || key === 'drug_allergy') {
+        section.text = joinText(old.text, sectionDisplayText(now), oneLine ? '; ' : '\n');
+        section.items = [];
+      }
+      if (key === 'clinical_examination') {
+        section.text = '';
+        section.general_examination = joinText(old.general_examination,
+          now.general_examination || sectionDisplayText(now), '\n');
+        section.systemic_examination = joinText(old.systemic_examination, now.systemic_examination, '\n');
+        section.vitals = unionBy(old.vitals, (now.vitals || []).filter(function (v) { return v && v.value; }),
+          function (v) { return normalizeVitalLabel(v.label); });
+      }
+      if (key === 'diagnosis') {
+        section.text = joinText(old.text, sectionDisplayText(now), '; ');
+        section.icd10 = unionBy(old.icd10, now.icd10, function (c) { return String(c.code || '').split(' - ')[0]; });
+      }
+      if (key === 'prescription') {
+        section.medications = unionBy(old.medications, now.medications, function (m) { return m.medicine; });
+      }
+      if (key === 'follow_up') {
+        section.text = '';
+        section.instruction = joinText(old.instruction,
+          [now.date_text || '', now.instruction || sectionDisplayText(now)].filter(Boolean).join('\n'), '\n');
+      }
+      var fresh = noteHasContent(now) ? now : (aiMeta[key] || now);
+      section.confidence = fresh.confidence || 0;
+      section.suggestions = fresh.suggestions || [];
+      merged[key] = section;
+    });
+    return merged;
+  }
+
+  function showTurns(turns) {
+    var earlier = (priorNote && priorNote.transcript_turns) || [];
+    renderTranscriptTurns(earlier.concat(turns));
+  }
+
+  function showAnalysis(data) {
+    Object.keys(SECTION_TITLES).forEach(function (key) {
+      var section = data[key] || {};
+      aiMeta[key] = { confidence: section.confidence || 0, suggestions: section.suggestions || [] };
+    });
+    renderSuggestions(data);
+    renderConfidenceScores(data);
+  }
+
+  function showFinalResult(result) {
+    if (result.transcript_turns) showTurns(result.transcript_turns);
+    var data = mergeWithPrior(result);
+    applyClinicalExtraction(data);
+    showAnalysis(data);
+    animateConfidenceBars();
+    drugInteractions = unionBy((priorNote && priorNote.drug_interactions) || [], result.drug_interactions,
+      function (i) { return [i.drug_a, i.drug_b].join('+'); });
+    renderDrugInteractions(drugInteractions);
+  }
+
   function handleWsStatus(data) {
     if (generateStatus) generateStatus.textContent = data.message || '';
   }
 
   function handleWsInterim(data) {
     renderUsage(data.usage);
-    if (data.transcript_turns) renderTranscriptTurns(data.transcript_turns);
+    if (data.transcript_turns) showTurns(data.transcript_turns);
     if (data.state) {
-      applyClinicalExtraction(data.state);
-      renderSuggestions(data.state);
-      renderConfidenceScores(data.state);
+      var note = mergeWithPrior(data.state);
+      applyClinicalExtraction(note);
+      showAnalysis(note);
     }
   }
 
@@ -928,16 +1109,9 @@
   function handleWsFinal(data) {
     transcriptLive.innerHTML = '';
     renderUsage(data.usage || (data.result && data.result._usage));
-    if (data.result) {
-      if (data.result.transcript_turns) renderTranscriptTurns(data.result.transcript_turns);
-      applyClinicalExtraction(data.result);
-      renderSuggestions(data.result);
-      renderConfidenceScores(data.result);
-      animateConfidenceBars();
-      renderDrugInteractions(data.result.drug_interactions);
-    }
+    if (data.result) showFinalResult(data.result);
     showPanel('consult');
-    setGenerateUi(false, 'Consultation generated. Please review before saving.');
+    setGenerateStatus('Consultation generated. Please review before saving.');
     showToast('AI consultation generated');
     setState('completed');
     // The final message proves STT + LLM processing has completed. Closing
@@ -1005,6 +1179,8 @@
     }
     if (audioCtx.state === 'suspended') await audioCtx.resume();
 
+    rememberPriorNote();
+
     var liveUrl = new URL(aiWsUrl);
     liveUrl.searchParams.set('lang', langSelect.value);
     if (twoSpeakers) liveUrl.searchParams.set('channels', '2');
@@ -1020,7 +1196,6 @@
     capturing = true;
     setState('listening');
     timerInterval = setInterval(tick, 1000);
-    transcriptBox.querySelectorAll('.dynamic-line').forEach(function (el) { el.remove(); });
     transcriptPlaceholder.classList.add('hidden');
     resetTranscriptLive();
     langSelect.disabled = true;
@@ -1038,7 +1213,7 @@
       transcriptPlaceholder.classList.remove('hidden');
     }
     setState('processing');
-    setGenerateUi(true, 'Generating consultation from your recording...');
+    setGenerateStatus('Generating consultation from your recording...');
   }
 
   function pauseRecording() {
@@ -1130,24 +1305,19 @@
         // source=upload: the backend routes uploaded (already-recorded) audio through
         // batch REST STT instead of the real-time streaming API, since this file is
         // sent far faster than real time and the streaming API can't keep up with that.
-        var uploadWsUrl = aiWsUrl + (aiWsUrl.indexOf('?') === -1 ? '?' : '&') + 'source=upload';
+        var uploadWsUrl = aiWsUrl + (aiWsUrl.indexOf('?') === -1 ? '?' : '&') + 'source=upload&lang=' +
+          encodeURIComponent(langSelect.value);
+        rememberPriorNote();
 
         var session = HimsWsStream.createSession(uploadWsUrl, {
           onStatus: function (d) { transcribeLabel.textContent = d.message || 'Transcribing…'; },
           onInterim: function (d) {
             renderUsage(d.usage);
-            if (d.transcript_turns) renderTranscriptTurns(d.transcript_turns);
+            if (d.transcript_turns) showTurns(d.transcript_turns);
           },
           onFinal: function (d) {
             renderUsage(d.usage || (d.result && d.result._usage));
-            if (d.result) {
-              if (d.result.transcript_turns) renderTranscriptTurns(d.result.transcript_turns);
-              applyClinicalExtraction(d.result);
-              renderSuggestions(d.result);
-              renderConfidenceScores(d.result);
-              animateConfidenceBars();
-              renderDrugInteractions(d.result.drug_interactions);
-            }
+            if (d.result) showFinalResult(d.result);
             showPanel('consult');
             resolve();
           },
@@ -1279,7 +1449,7 @@
     var systemicExamEl = document.querySelector('textarea[aria-label="Systemic Examination"]');
     var followUpDateEl = document.querySelector('[data-ai-field="follow_up_date"]');
 
-    return {
+    var note = {
       chief_complaint: { text: fieldValue('chief_complaint'), items: [], suggestions: [] },
       history_of_present_illness: { text: fieldValue('history_of_present_illness'), items: [], suggestions: [] },
       past_history: { text: '', items: elementTexts('#pmh-chips .chip'), suggestions: [] },
@@ -1312,12 +1482,31 @@
       follow_up: { text: '', items: [], date_text: '', instruction: fieldValue('follow_up'), suggestions: [] },
       follow_up_date_iso: followUpDateEl ? followUpDateEl.value : '',
       _usage: lastUsage,
+      transcript_turns: transcriptTurns,
     };
+    Object.keys(aiMeta).forEach(function (key) {
+      note[key].confidence = aiMeta[key].confidence;
+      note[key].suggestions = aiMeta[key].suggestions;
+    });
+    if (drugInteractions) note.drug_interactions = drugInteractions;
+    return note;
   }
 
   function restoreSavedConsultation(data) {
     if (!data) return;
     applyClinicalExtraction(data);
+    if (data.transcript_turns) renderTranscriptTurns(data.transcript_turns);
+    // Older saves have no analysis; leave those panels empty rather than showing zeros.
+    var analysed = Object.keys(SECTION_TITLES).some(function (key) {
+      var s = data[key] || {};
+      return s.confidence > 0 || (s.suggestions && s.suggestions.length);
+    });
+    if (analysed) { showAnalysis(data); animateConfidenceBars(); }
+    if (data.drug_interactions) {
+      drugInteractions = data.drug_interactions;
+      renderDrugInteractions(drugInteractions);
+    }
+    renderUsage(data._usage);
     var followUpDateEl = document.querySelector('[data-ai-field="follow_up_date"]');
     if (followUpDateEl && data.follow_up_date_iso) followUpDateEl.value = data.follow_up_date_iso;
   }
@@ -1327,6 +1516,7 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'csrf_token=' + encodeURIComponent(csrfToken) +
+        '&visit_id=' + encodeURIComponent(visitId) +
         '&status=' + encodeURIComponent(status) +
         '&data=' + encodeURIComponent(JSON.stringify(collectConsultationForm())),
     })
@@ -1343,9 +1533,7 @@
   var btnSaveDraft = document.getElementById('btn-save-draft');
   var btnSaveConsultation = document.getElementById('btn-save-consultation');
   var btnPrint = document.getElementById('btn-print');
-  var btnGeneratePdf = document.getElementById('btn-generate-pdf');
   var btnEmail = document.getElementById('btn-email');
-  var btnSms = document.getElementById('btn-sms');
 
   if (btnSaveDraft) {
     btnSaveDraft.addEventListener('click', function () {
@@ -1365,29 +1553,12 @@
   }
 
   function openPrintView() {
-    saveConsultation('draft').then(function () {
+    saveConsultation('keep').then(function () {
       window.open('/consultation/print.php?visit_id=' + encodeURIComponent(visitId) + '&autoprint=1', '_blank');
     });
   }
 
   if (btnPrint) btnPrint.addEventListener('click', openPrintView);
-  if (btnGeneratePdf) btnGeneratePdf.addEventListener('click', openPrintView);
-
-  function buildShareSummary() {
-    var form = collectConsultationForm();
-    var lines = [];
-    lines.push('Consultation Summary');
-    if (form.diagnosis.text) lines.push('Diagnosis: ' + form.diagnosis.text);
-    if (form.prescription.medications.length) {
-      lines.push('Prescription:');
-      form.prescription.medications.forEach(function (m) {
-        lines.push('- ' + [m.medicine, m.dose, m.frequency, m.duration].filter(Boolean).join(' '));
-      });
-    }
-    if (form.advice.items.length) lines.push('Advice: ' + form.advice.items.join('; '));
-    if (form.follow_up.instruction) lines.push('Follow-up: ' + form.follow_up.instruction);
-    return lines.join('\n');
-  }
 
   if (btnEmail) {
     var btnEmailLabel = btnEmail.querySelector('span');
@@ -1403,12 +1574,13 @@
       btnEmail.disabled = true;
       if (btnEmailLabel) btnEmailLabel.textContent = 'Sending…';
 
-      saveConsultation('draft')
+      saveConsultation('keep')
         .then(function () {
           return fetch('/api/consultation/send-email.php', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: 'csrf_token=' + encodeURIComponent(csrfToken) + '&email=' + encodeURIComponent(email),
+            body: 'csrf_token=' + encodeURIComponent(csrfToken) + '&visit_id=' + encodeURIComponent(visitId) +
+              '&email=' + encodeURIComponent(email),
           });
         })
         .then(function (res) { return res.json().catch(function () { return {}; }); })
@@ -1424,70 +1596,6 @@
         });
     });
   }
-
-  if (btnSms) {
-    btnSms.addEventListener('click', function () {
-      var number = window.prompt('Enter phone number to send SMS to:');
-      if (!number) return;
-      var text = buildShareSummary();
-      window.location.href = 'sms:' + encodeURIComponent(number) + '?body=' + encodeURIComponent(text);
-    });
-  }
-
-  /* ---------------- Voice commands panel: make each command actually run ---------------- */
-  var voiceCommandSectionIndex = -1;
-
-  var voiceCommandHandlers = {
-    start_recording: function () {
-      if (STATE === 'ready' || STATE === 'completed') {
-        if (STATE === 'completed') { seconds = 0; timerEl.textContent = '00:00'; }
-        startRecording();
-      } else {
-        showToast('Already recording');
-      }
-    },
-    stop_recording: function () {
-      if (STATE === 'listening' || STATE === 'paused') {
-        stopRecording();
-      } else {
-        showToast('Not currently recording');
-      }
-    },
-    next_section: function () {
-      var sections = document.querySelectorAll('#main-content .ai-field');
-      if (!sections.length) { showToast('No sections to jump to'); return; }
-      voiceCommandSectionIndex = (voiceCommandSectionIndex + 1) % sections.length;
-      showPanel('consult');
-      sections[voiceCommandSectionIndex].scrollIntoView({ behavior: 'smooth', block: 'center' });
-    },
-    print_prescription: function () {
-      openPrintView();
-    },
-    save_consultation: function () {
-      if (!window.confirm('Finalize and save this consultation?')) return;
-      saveConsultation('final').then(function (ok) {
-        showToast(ok ? 'Consultation saved' : 'Could not save consultation');
-      });
-    },
-    open_previous_visit: function () {
-      var link = document.querySelector('#previous-visits-list a');
-      if (link) {
-        window.open(link.href, '_blank');
-      } else {
-        showToast('No previous visits for this patient');
-      }
-    },
-    next_patient: function () {
-      window.location.href = '/patients/select.php';
-    },
-  };
-
-  document.querySelectorAll('.voice-command-btn').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var handler = voiceCommandHandlers[btn.dataset.command];
-      if (handler) handler();
-    });
-  });
 
   setState('ready');
 })();

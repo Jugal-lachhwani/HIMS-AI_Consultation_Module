@@ -318,9 +318,6 @@ require __DIR__ . '/../../includes/layout/app-shell-head.php';
     <button type="button" id="btn-approve" class="action-btn action-btn-primary"><?= icon('check-circle', 'w-4.5 h-4.5') ?> <span>Approve &amp; attach to visit</span></button>
     <a id="btn-print" href="<?= $call['visit_id'] ? '/consultation/print.php?visit_id=' . (int) $call['visit_id'] . '&autoprint=1' : '#' ?>" target="_blank"
        class="action-btn action-btn-ghost<?= $call['visit_id'] ? '' : ' pointer-events-none opacity-40' ?>"><?= icon('printer', 'w-4.5 h-4.5') ?> <span>Print Prescription</span></a>
-    <a id="btn-pdf" href="<?= $call['visit_id'] ? '/consultation/print.php?visit_id=' . (int) $call['visit_id'] . '&autoprint=1' : '#' ?>" target="_blank"
-       class="action-btn action-btn-ghost<?= $call['visit_id'] ? '' : ' pointer-events-none opacity-40' ?>"><?= icon('download', 'w-4.5 h-4.5') ?> <span>Generate PDF</span></a>
-    <button type="button" id="btn-sms" class="action-btn action-btn-ghost"><?= icon('phone', 'w-4.5 h-4.5') ?> <span>Send SMS</span></button>
     <div class="flex-1"></div>
     <button type="button" id="btn-discard" class="action-btn action-btn-ghost !text-[var(--accent-red)]"><?= icon('trash', 'w-4.5 h-4.5') ?> <span>Discard AI draft</span></button>
     <a id="btn-next-queue" href="/intake/calls.php" class="action-btn action-btn-cta"><span>Next in review queue</span> <?= icon('arrow-right', 'w-4.5 h-4.5') ?></a>

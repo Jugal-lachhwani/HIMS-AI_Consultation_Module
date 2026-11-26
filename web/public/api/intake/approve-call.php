@@ -42,6 +42,10 @@ if ($call['status'] !== 'completed') {
     respond(400, ['success' => false, 'error' => 'Call has not completed yet']);
 }
 
+if ($call['review_status'] !== 'pending') {
+    respond(400, ['success' => false, 'error' => 'This draft was already ' . $call['review_status']]);
+}
+
 $visitId = (int) $call['visit_id'];
 if ($visitId === 0) {
     $visitId = start_visit_for_patient($pdo, (int) $call['patient_id'], (int) $_SESSION['doctor_id']);

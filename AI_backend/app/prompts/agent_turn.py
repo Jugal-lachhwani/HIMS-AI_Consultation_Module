@@ -53,20 +53,39 @@ You will receive CURRENT_STEP_INSTRUCTION (what you must accomplish this turn â€
 instruction to you, not a script to read verbatim) and the CALL_TRANSCRIPT_SO_FAR.
 
 Produce ONLY the single line you would say next, accomplishing the instruction, in
-plain natural spoken English. Keep it to 1-2 sentences. Do not repeat something
+plain natural spoken CALL_LANGUAGE. Keep it to 1-2 sentences. Do not repeat something
 already asked. Do not narrate stage directions. No markdown, no quotes around the
 line, no explanation â€” output exactly the words you would speak, nothing else.
 """
+
+
+CONSENT_SYSTEM_PROMPT = (
+    "You check a phone call transcript for one thing: did the patient agree to the call being recorded? "
+    "The call may be in any language. Reply with exactly one word: GRANTED if they clearly agreed, "
+    "otherwise REFUSED."
+)
+
+
+def build_consent_check_messages(transcript_so_far: list[dict]) -> list[dict[str, str]]:
+    return [
+        {"role": "system", "content": CONSENT_SYSTEM_PROMPT},
+        {"role": "user", "content": json.dumps(transcript_so_far, ensure_ascii=False)},
+    ]
 
 
 def build_agent_turn_messages(
     step_instruction: str,
     transcript_so_far: list[dict],
     patient_name: str = "",
+    *,
+    doctor_name: str = "",
+    language: str = "English",
 ) -> list[dict[str, str]]:
     transcript_json = json.dumps(transcript_so_far, indent=2, ensure_ascii=False)
     user_content = (
-        (f"PATIENT_NAME: {patient_name}\n\n" if patient_name else "")
+        f"CALL_LANGUAGE: {language}\n\n"
+        + (f"PATIENT_NAME: {patient_name}\n\n" if patient_name else "")
+        + (f"DOCTOR_NAME (use exactly this, never another name): Dr. {doctor_name}\n\n" if doctor_name else "")
         + "CURRENT_STEP_INSTRUCTION:\n"
         + step_instruction.strip()
         + "\n\nCALL_TRANSCRIPT_SO_FAR:\n"

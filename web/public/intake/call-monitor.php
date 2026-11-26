@@ -85,7 +85,6 @@ require __DIR__ . '/../../includes/layout/app-shell-head.php';
     <div class="redflag-text">
       <strong>Red flag detected</strong> — <span id="redflag-banner-detail"></span>
     </div>
-    <button type="button" id="btn-notify-doctor" class="whisper-preset">Notify Dr. <?= htmlspecialchars(explode(' ', $call['doctor_name'])[0]) ?></button>
     <button type="button" id="btn-redflag-bargein" class="px-3 py-1.5 rounded-lg bg-[var(--accent-red)] text-white text-[12px] font-medium cursor-pointer">Barge in now</button>
   </div>
 
@@ -130,7 +129,6 @@ require __DIR__ . '/../../includes/layout/app-shell-head.php';
         </p>
 
         <div class="flex gap-2">
-          <button type="button" id="btn-mute" class="flex-1 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-[12px] cursor-pointer hover:bg-[var(--border)]">Mute AI</button>
           <button type="button" id="btn-hold" class="flex-1 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-[12px] cursor-pointer hover:bg-[var(--border)]">Hold</button>
           <button type="button" id="btn-end-call" class="flex-1 py-2 rounded-xl border border-[var(--accent-red)] text-[var(--accent-red)] text-[12px] cursor-pointer hover:bg-[var(--accent-red-bg)]">End call</button>
         </div>
@@ -217,8 +215,13 @@ require __DIR__ . '/../../includes/layout/app-shell-head.php';
         'step_key' => $s['step_key'], 'title' => $s['title'],
         'prompt_text' => $s['prompt_text'], 'fills_field' => $s['fills_field'],
     ], $scriptSteps)) ?>,
-    scenario_text: <?= json_encode($call['scenario_text'] ?? '') ?>,
-    patient_name: <?= json_encode($call['patient_name']) ?>
+    // For a doctor-requested call the free text is a question for the agent;
+    // for a test call it describes the simulated patient.
+    scenario_text: <?= json_encode($call['source'] === 'doctor_requested' ? '' : ($call['scenario_text'] ?? '')) ?>,
+    doctor_request: <?= json_encode($call['source'] === 'doctor_requested' ? ($call['scenario_text'] ?? '') : '') ?>,
+    patient_name: <?= json_encode($call['patient_name']) ?>,
+    doctor_name: <?= json_encode($call['doctor_name']) ?>,
+    language: <?= json_encode($call['language'] ?: 'en-IN') ?>
   };
 </script>
 

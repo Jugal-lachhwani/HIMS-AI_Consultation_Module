@@ -41,6 +41,7 @@ def build_patient_turn_messages(
     scenario_text: str,
     transcript_so_far: list[dict],
     agent_question: str,
+    language: str = "English",
 ) -> list[dict[str, str]]:
     transcript_json = json.dumps(transcript_so_far, indent=2, ensure_ascii=False)
     user_content = (
@@ -50,7 +51,7 @@ def build_patient_turn_messages(
         + transcript_json
         + "\n\nThe assistant just asked:\n"
         + agent_question.strip()
-        + "\n\nAnswer as the patient now."
+        + f"\n\nAnswer as the patient now, speaking {language}."
     )
     return [
         {"role": "system", "content": PATIENT_TURN_SYSTEM_PROMPT.strip()},

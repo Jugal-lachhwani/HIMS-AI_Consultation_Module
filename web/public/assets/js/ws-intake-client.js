@@ -7,7 +7,7 @@
    * that client's dispatch only knows status|interim|final|error and has no
    * control-frame API; the intake protocol has more message types (turn,
    * red_flag, call_status) and needs to SEND control frames (whisper, barge_in,
-   * mute/unmute, hold/resume), not just "end". Duplicating a little WS-plumbing
+   * hold/resume), not just "end". Duplicating a little WS-plumbing
    * boilerplate here is a deliberate trade-off to avoid touching the
    * already-working mic/upload streaming client.
    */
@@ -64,13 +64,11 @@
     }
 
     return {
-      initScript: function (steps, scenarioText, patientName) {
-        sendControl({ type: 'init', steps: steps, scenario_text: scenarioText, patient_name: patientName });
+      initScript: function (init) {
+        sendControl(Object.assign({ type: 'init' }, init));
       },
       whisper: function (text) { sendControl({ type: 'whisper', text: text }); },
       bargeIn: function () { sendControl({ type: 'barge_in' }); },
-      mute: function () { sendControl({ type: 'mute' }); },
-      unmute: function () { sendControl({ type: 'unmute' }); },
       hold: function () { sendControl({ type: 'hold' }); },
       resume: function () { sendControl({ type: 'resume' }); },
       end: function () { sendControl({ type: 'end' }); },

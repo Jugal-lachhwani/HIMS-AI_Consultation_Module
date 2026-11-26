@@ -24,10 +24,15 @@ if (!verify_csrf($_POST['csrf_token'] ?? null)) {
 }
 
 $callId = (int) ($_POST['call_id'] ?? 0);
-$stmt = $pdo->prepare('SELECT id FROM intake_calls WHERE id = ? AND doctor_id = ?');
+$stmt = $pdo->prepare('SELECT review_status FROM intake_calls WHERE id = ? AND doctor_id = ?');
 $stmt->execute([$callId, doctor_id()]);
-if (!$stmt->fetch()) {
+$reviewStatus = $stmt->fetchColumn();
+$stmt->closeCursor();
+if ($reviewStatus === false) {
     respond(404, ['success' => false, 'error' => 'Intake call not found']);
+}
+if ($reviewStatus === 'approved') {
+    respond(400, ['success' => false, 'error' => 'This draft is already approved and in the record']);
 }
 
 $pdo->prepare("UPDATE intake_calls SET review_status = 'discarded' WHERE id = ?")->execute([$callId]);

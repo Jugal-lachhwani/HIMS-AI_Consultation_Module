@@ -45,6 +45,7 @@ CORE RULES
 7. Missing strings must be "".
 8. Missing arrays must be [].
 9. Suggestions are recommendations for staff only; never put suggestions inside extracted text.
+10. The call may be in Hindi, Gujarati, Marathi or another language. Write every extracted value in English.
 
 ==================================================
 SECTION DEFINITIONS

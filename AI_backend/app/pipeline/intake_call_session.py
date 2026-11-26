@@ -11,7 +11,6 @@ WebSocket protocol:
   Client -> Server (text control frames):
     - '{"type": "whisper", "text": "..."}'   — logged + annotates the next Agent turn
     - '{"type": "barge_in"}'                  — stops scripted playback, marks human_taken_over
-    - '{"type": "mute"}' / '{"type": "unmute"}'
     - '{"type": "hold"}' / '{"type": "resume"}'
     - '{"type": "end"}'                       — stops scripted playback early
 
@@ -55,10 +54,20 @@ class IntakeCallSession(BaseIntakeCallSession):
         settings: Settings,
         llm_client: LLMClient,
         script_key: str = DEFAULT_SCRIPT_KEY,
+        patient_name: str = "",
+        doctor_name: str = "",
     ) -> None:
         super().__init__(websocket, settings, llm_client)
         self.script_key = script_key if script_key in SCRIPTS else DEFAULT_SCRIPT_KEY
-        self.script = SCRIPTS[self.script_key]
+        patient = patient_name.strip() or "the patient"
+        names = {
+            "patient": patient,
+            "patient_first": patient.split()[0] if patient_name.strip() else "me",
+            "doctor": doctor_name.strip() or "your doctor",
+        }
+        self.script = [
+            {**turn, "text": turn["text"].format(**names)} for turn in SCRIPTS[self.script_key]
+        ]
 
         logger.info(
             "IntakeCallSession created: run_id=%s script=%s", self.run_id, self.script_key

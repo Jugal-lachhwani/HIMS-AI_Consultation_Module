@@ -4,7 +4,7 @@
  *
  * Serves two purposes:
  *  - Print/PDF source for the CURRENT visit (opened with ?autoprint=1 by the
- *    bottom bar's Print/Generate PDF buttons, right after auto-saving a draft).
+ *    bottom bar's Print button, right after auto-saving a draft).
  *  - Read-only viewer for PAST visits (opened via the "Previous Visits" list),
  *    without autoprint — the doctor can still print on demand from here.
  *
@@ -87,6 +87,11 @@ $advice = section_items($data, 'advice');
 $past_history = section_items($data, 'past_history');
 $investigations = section_items($data, 'investigations');
 $autoprint = ($_GET['autoprint'] ?? '') === '1';
+// The workspace saves the follow-up note as "instruction"; AI results may also carry date_text/text.
+$follow_up_note = implode("\n", array_unique(array_filter(array_map(
+    fn($key) => trim((string) ($data['follow_up'][$key] ?? '')),
+    ['date_text', 'instruction']
+)))) ?: section_text($data, 'follow_up');
 $status_label = $row['status'] === 'final' ? 'Finalized' : ($row['status'] === 'draft' ? 'Draft' : 'Not yet documented');
 
 $sections = [
@@ -243,7 +248,7 @@ $sections = [
       <?php if ($icd10): ?>
         <div class="chip-list">
           <?php foreach ($icd10 as $code): ?>
-            <span class="chip chip-selectable is-selected"><?= icon('check-circle', 'w-3.5 h-3.5') ?> <?= htmlspecialchars(trim(($code['code'] ?? '') . ' — ' . ($code['description'] ?? ''))) ?></span>
+            <span class="chip chip-selectable is-selected"><?= icon('check-circle', 'w-3.5 h-3.5') ?> <?= htmlspecialchars(implode(' — ', array_filter([$code['code'] ?? '', $code['description'] ?? '']))) ?></span>
           <?php endforeach; ?>
         </div>
       <?php endif; ?>
@@ -296,7 +301,7 @@ $sections = [
       <?php if (!empty($data['follow_up_date_iso'])): ?>
         <p class="font-semibold text-[14px] mb-1"><?= htmlspecialchars(date('d M Y', strtotime($data['follow_up_date_iso']))) ?></p>
       <?php endif; ?>
-      <?= section_text($data, 'follow_up') ? '<p class="text-[14px] leading-relaxed">' . nl2br(htmlspecialchars(section_text($data, 'follow_up'))) . '</p>' : (empty(($data['follow_up_date_iso'] ?? '')) ? empty_note() : '') ?>
+      <?= $follow_up_note !== '' ? '<p class="text-[14px] leading-relaxed">' . nl2br(htmlspecialchars($follow_up_note)) . '</p>' : (empty(($data['follow_up_date_iso'] ?? '')) ? empty_note() : '') ?>
     </article>
 
     <!-- Signature -->

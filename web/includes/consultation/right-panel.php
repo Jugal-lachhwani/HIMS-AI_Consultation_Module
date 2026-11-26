@@ -16,11 +16,8 @@
       <p id="transcript-placeholder" class="text-[var(--text-muted)]">Transcript will appear here once you start recording…</p>
       <p class="transcript-line" id="transcript-live"></p>
     </div>
-    <button id="btn-generate-consultation" type="button" class="btn-secondary w-full justify-center py-2 text-xs mt-3">
-      <?= icon('sparkles', 'w-4 h-4') ?> <span id="btn-generate-label">Generate AI Consultation</span>
-    </button>
-    <p id="ai-generate-status" class="text-[10px] text-[var(--text-muted)] mt-1.5 leading-relaxed">
-      Uses the local FastAPI + Ollama backend.
+    <p id="ai-generate-status" class="text-[10px] text-[var(--text-muted)] mt-3 leading-relaxed">
+      Consultation is generated automatically from your recording or uploaded audio.
     </p>
   </div>
 

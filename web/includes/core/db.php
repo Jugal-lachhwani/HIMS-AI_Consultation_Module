@@ -83,7 +83,7 @@ $pdo->exec('
     );
 ');
 
-// Audit trail for intake calls: whisper/barge-in/mute/hold/red-flag/approve/discard events.
+// Audit trail for intake calls: whisper/barge-in/hold/red-flag/approve/discard events.
 $pdo->exec('
     CREATE TABLE IF NOT EXISTS intake_call_events (
         id              INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -136,7 +136,7 @@ def load_settings() -> Settings:
 
         # STT
         sarvam_api_key=os.getenv("SARVAM_API_KEY", "").strip(),
-        sarvam_language=os.getenv("SARVAM_LANGUAGE", "hi-IN").strip(),
+        sarvam_language=(os.getenv("SARVAM_LANGUAGE") or os.getenv("SARVAM_LANGUAGE_CODE") or "hi-IN").strip(),
         sarvam_model=os.getenv("SARVAM_MODEL", "saaras:v3").strip(),
 
         deepgram_api_key=os.getenv("DEEPGRAM_API_KEY", "").strip(),

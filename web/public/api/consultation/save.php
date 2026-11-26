@@ -2,8 +2,8 @@
 /**
  * /api/consultation/save.php — AJAX endpoint for Save Draft / Save Consultation.
  *
- * Always writes to the CURRENT session's visit (never a client-supplied visit_id),
- * so a tampered request can only ever affect the doctor's own active visit.
+ * Writes to the visit the page names, after checking that the visit belongs to the
+ * signed-in doctor, so a tampered request can only ever affect the doctor's own visits.
  */
 require __DIR__ . '/../../../includes/core/auth.php';
 require __DIR__ . '/../../../includes/core/db.php';
@@ -17,7 +17,7 @@ function respond(int $code, array $payload): void
     exit;
 }
 
-if (empty($_SESSION['doctor_id']) || empty($_SESSION['visit_id']) || empty($_SESSION['patient_id'])) {
+if (empty($_SESSION['doctor_id']) || empty($_SESSION['visit_id'])) {
     respond(401, ['success' => false, 'error' => 'Not authenticated']);
 }
 
@@ -26,13 +26,32 @@ if (!verify_csrf($_POST['csrf_token'] ?? null)) {
 }
 
 $status = $_POST['status'] ?? '';
-if (!in_array($status, ['draft', 'final'], true)) {
+// 'keep' (used by Print and Email) saves the form without changing a finalized record back to draft.
+if (!in_array($status, ['draft', 'final', 'keep'], true)) {
     respond(400, ['success' => false, 'error' => 'Invalid status']);
 }
 
 $data = $_POST['data'] ?? '';
 if ($data === '' || json_decode($data) === null) {
     respond(400, ['success' => false, 'error' => 'Invalid consultation data']);
+}
+
+// The page says which visit it is showing (a second tab may have changed the session's visit),
+// and it is only accepted if that visit belongs to this doctor.
+$visitId = (int) ($_POST['visit_id'] ?? $_SESSION['visit_id']);
+$owner = $pdo->prepare('SELECT patient_id FROM visits WHERE id = ? AND doctor_id = ?');
+$owner->execute([$visitId, doctor_id()]);
+$patientId = $owner->fetchColumn();
+$owner->closeCursor();
+if ($patientId === false) {
+    respond(404, ['success' => false, 'error' => 'Visit not found']);
+}
+
+if ($status === 'keep') {
+    $current = $pdo->prepare('SELECT status FROM consultations WHERE visit_id = ?');
+    $current->execute([$visitId]);
+    $status = $current->fetchColumn() ?: 'draft';
+    $current->closeCursor();
 }
 
 $stmt = $pdo->prepare('
@@ -44,8 +63,8 @@ $stmt = $pdo->prepare('
         updated_at = datetime(\'now\')
 ');
 $stmt->execute([
-    $_SESSION['visit_id'],
-    $_SESSION['patient_id'],
+    $visitId,
+    $patientId,
     $_SESSION['doctor_id'],
     $status,
     $data,

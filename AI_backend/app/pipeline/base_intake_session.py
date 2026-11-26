@@ -130,8 +130,6 @@ class BaseIntakeCallSession:
                 self._held = False
             elif ctype == "end":
                 self._stop_event.set()
-            # "mute"/"unmute" have no real audio to affect in this mock — status-only,
-            # reflected back below so the UI can update, no internal state change needed.
 
             await self._send_json({
                 "type": "call_status",

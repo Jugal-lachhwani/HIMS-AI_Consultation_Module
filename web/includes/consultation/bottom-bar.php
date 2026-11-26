@@ -12,14 +12,8 @@
       <button type="button" id="btn-print" class="action-btn action-btn-ghost">
         <?= icon('printer', 'w-4.5 h-4.5') ?> <span>Print Prescription</span>
       </button>
-      <button type="button" id="btn-generate-pdf" class="action-btn action-btn-ghost">
-        <?= icon('download', 'w-4.5 h-4.5') ?> <span>Generate PDF</span>
-      </button>
       <button type="button" id="btn-email" class="action-btn action-btn-ghost">
         <?= icon('mail', 'w-4.5 h-4.5') ?> <span>Send Email</span>
-      </button>
-      <button type="button" id="btn-sms" class="action-btn action-btn-ghost">
-        <?= icon('phone', 'w-4.5 h-4.5') ?> <span>Send SMS</span>
       </button>
       <div class="flex-1 min-w-[8px]"></div>
       <a href="/patients/select.php" class="action-btn action-btn-cta">

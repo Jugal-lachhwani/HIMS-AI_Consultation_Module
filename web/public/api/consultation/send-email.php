@@ -45,17 +45,20 @@ if (!is_file($configPath)) {
 }
 $smtp = require $configPath;
 
-$visitId = (int) $_SESSION['visit_id'];
+// The page says which visit it is showing, so a second tab can't redirect this to another patient.
+$visitId = (int) ($_POST['visit_id'] ?? $_SESSION['visit_id']);
 
 $stmt = $pdo->prepare('
     SELECT p.name AS patient_name, v.visit_no, v.visit_datetime, d.full_name AS doctor_name
     FROM visits v
     JOIN patients p ON p.id = v.patient_id
     JOIN doctors  d ON d.id = v.doctor_id
-    WHERE v.id = ?
+    WHERE v.id = ? AND v.doctor_id = ?
 ');
-$stmt->execute([$visitId]);
+$stmt->execute([$visitId, doctor_id()]);
 $visit = $stmt->fetch(PDO::FETCH_ASSOC);
+// Release the read lock: the headless browser below loads print.php, which writes to this database.
+$stmt->closeCursor();
 
 if (!$visit) {
     respond(404, ['success' => false, 'error' => 'Visit not found']);
@@ -69,6 +72,7 @@ try {
 
 $mail = new PHPMailer(true);
 try {
+    $mail->CharSet = PHPMailer::CHARSET_UTF8; // default is Latin-1, which garbles the dash and non-ASCII names
     $mail->isSMTP();
     $mail->Host = $smtp['host'];
     $mail->Port = $smtp['port'];

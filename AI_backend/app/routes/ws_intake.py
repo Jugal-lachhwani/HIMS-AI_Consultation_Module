@@ -63,6 +63,8 @@ async def intake_call(websocket: WebSocket) -> None:
         script_key = websocket.query_params.get("script", DEFAULT_SCRIPT_KEY)
         session = IntakeCallSession(
             websocket=websocket, settings=settings, llm_client=client, script_key=script_key,
+            patient_name=websocket.query_params.get("patient", "")[:200],
+            doctor_name=websocket.query_params.get("doctor", "")[:200],
         )
     else:
         session = DynamicIntakeCallSession(websocket=websocket, settings=settings, llm_client=client)

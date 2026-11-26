@@ -40,6 +40,13 @@ logger = logging.getLogger(__name__)
 TURN_PACING_SECONDS = 1.0
 INIT_TIMEOUT_SECONDS = 10.0
 
+LANGUAGE_NAMES = {"en-IN": "English", "hi-IN": "Hindi", "gu-IN": "Gujarati", "mr-IN": "Marathi"}
+
+CONSENT_REFUSED_INSTRUCTION = (
+    "The patient did not agree to recording. Acknowledge that politely, say the call will end now "
+    "and the front desk will contact them, and say goodbye. Ask nothing further."
+)
+
 
 class DynamicIntakeCallSession(BaseIntakeCallSession):
     """Manages one mocked AI outbound intake call driven by a doctor-authored script."""
@@ -52,6 +59,9 @@ class DynamicIntakeCallSession(BaseIntakeCallSession):
         self.steps: list[dict] = []
         self.scenario_text = ""
         self.patient_name = ""
+        self.doctor_name = ""
+        self.doctor_request = ""
+        self.language = "English"
 
         logger.info("DynamicIntakeCallSession created: run_id=%s", self.run_id)
 
@@ -63,6 +73,9 @@ class DynamicIntakeCallSession(BaseIntakeCallSession):
             self.steps = steps
         self.scenario_text = str(control.get("scenario_text", ""))[:2000]
         self.patient_name = str(control.get("patient_name", ""))[:200]
+        self.doctor_name = str(control.get("doctor_name", ""))[:200]
+        self.doctor_request = str(control.get("doctor_request", ""))[:2000]
+        self.language = LANGUAGE_NAMES.get(str(control.get("language", "")), "English")
         self._init_event.set()
         return True
 
@@ -124,7 +137,7 @@ class DynamicIntakeCallSession(BaseIntakeCallSession):
     # ------------------------------------------------------------------
 
     async def _pace_script(self) -> None:
-        for step in self.steps:
+        for step in self._steps_with_doctor_request():
             if self._stop_event.is_set():
                 return
             await self._wait_while_held()
@@ -136,27 +149,24 @@ class DynamicIntakeCallSession(BaseIntakeCallSession):
             if not instruction:
                 continue
 
-            try:
-                agent_text, _metrics = await self.processor.generate_agent_turn(
-                    instruction, self.transcript_turns, self.patient_name
+            # A waiting whisper steers the line about to be generated. It never displaces
+            # the identity check or the consent question; it is held until after them.
+            whisper_annotation = None
+            if self.current_step not in ("identity", "consent"):
+                whisper_annotation, self._pending_whisper = self._pending_whisper, None
+            if whisper_annotation:
+                instruction = (
+                    f'Clinic staff just told you: "{whisper_annotation}". Your line MUST do that now; '
+                    f"it takes priority over the step instruction, which was: {instruction}"
                 )
-                self._record_usage("agent_turn", _metrics)
-            except LLMError as exc:
-                self._record_failed_usage("agent_turn")
-                logger.warning(
-                    "[run=%s] Agent turn generation failed for step %s: %s",
-                    self.run_id, self.current_step, exc,
-                )
-                agent_text = ""
+            agent_text = await self._agent_line(instruction)
             if not agent_text:
+                if self.current_step == "consent":
+                    await self._end_without_consent()
+                    return
                 # Graceful degrade: skip this step rather than send an empty/broken turn.
                 await self._interruptible_sleep(TURN_PACING_SECONDS)
                 continue
-
-            whisper_annotation = None
-            if self._pending_whisper:
-                whisper_annotation = self._pending_whisper
-                self._pending_whisper = None
 
             agent_record = {"speaker": "Agent", "text": agent_text, "step": self.current_step}
             self.transcript_turns.append(agent_record)
@@ -179,7 +189,7 @@ class DynamicIntakeCallSession(BaseIntakeCallSession):
 
             try:
                 patient_text, _metrics = await self.processor.generate_patient_turn(
-                    self.scenario_text, self.transcript_turns, agent_text
+                    self.scenario_text, self.transcript_turns, agent_text, self.language
                 )
                 self._record_usage("patient_turn", _metrics)
             except LLMError as exc:
@@ -190,6 +200,9 @@ class DynamicIntakeCallSession(BaseIntakeCallSession):
                 )
                 patient_text = ""
             if not patient_text:
+                if self.current_step == "consent":
+                    await self._end_without_consent()
+                    return
                 await self._interruptible_sleep(TURN_PACING_SECONDS)
                 continue
 
@@ -206,5 +219,67 @@ class DynamicIntakeCallSession(BaseIntakeCallSession):
                 "usage": self._usage_snapshot(),
             })
 
+            if self.current_step == "consent" and not await self._consent_given():
+                await self._end_without_consent()
+                return
+
             await self._process_pending_chunk()
             await self._interruptible_sleep(TURN_PACING_SECONDS)
+
+    def _steps_with_doctor_request(self) -> list[dict]:
+        if not self.doctor_request.strip():
+            return self.steps
+        steps = list(self.steps)
+        at = next((i for i, s in enumerate(steps) if s.get("step_key") == "wrapup"), len(steps))
+        # Shares the preceding step's key so the monitor's progress bar stays in order.
+        key = steps[at - 1].get("step_key", "history") if at else "history"
+        if key in ("identity", "consent"):
+            key = "history"
+        steps.insert(at, {
+            "step_key": key,
+            "prompt_text": f"The doctor asked for this specifically, so ask the patient about it now: {self.doctor_request}",
+        })
+        return steps
+
+    async def _agent_line(self, instruction: str) -> str:
+        """The agent's next line, or "" if it could not be generated."""
+        try:
+            text, metrics = await self.processor.generate_agent_turn(
+                instruction, self.transcript_turns, self.patient_name,
+                doctor_name=self.doctor_name, language=self.language,
+            )
+        except LLMError as exc:
+            self._record_failed_usage("agent_turn")
+            logger.warning(
+                "[run=%s] Agent turn generation failed for step %s: %s",
+                self.run_id, self.current_step, exc,
+            )
+            return ""
+        self._record_usage("agent_turn", metrics)
+        return text
+
+    async def _consent_given(self) -> bool:
+        """Fails closed: if consent cannot be confirmed, the call does not continue."""
+        try:
+            granted, metrics = await self.processor.check_consent(self.transcript_turns)
+        except LLMError as exc:
+            self._record_failed_usage("consent_check")
+            logger.warning("[run=%s] Consent check failed: %s", self.run_id, exc)
+            return False
+        self._record_usage("consent_check", metrics)
+        return granted
+
+    async def _end_without_consent(self) -> None:
+        text = await self._agent_line(CONSENT_REFUSED_INSTRUCTION)
+        if text:
+            self.transcript_turns.append({"speaker": "Agent", "text": text, "step": self.current_step})
+            await self._send_json({
+                "type": "turn", "run_id": self.run_id, "step": self.current_step,
+                "speaker": "Agent", "text": text, "whisper_annotation": None,
+                "usage": self._usage_snapshot(),
+            })
+        self._pending_chunk_turns = []
+        self.tasks.append({
+            "text": "Recording consent was not confirmed — the call was ended. Contact the patient directly.",
+            "source": "consent", "section": "", "priority": "high",
+        })

@@ -9,14 +9,15 @@ $range = $_GET['range'] ?? '30';
 $days = in_array($range, ['7', '30'], true) ? (int) $range : 30;
 
 $me = doctor_id();
+$inRange = "AND date(created_at) >= date('now', '-$days days')"; // $days is 7 or 30
 
-$totalCalls = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE doctor_id = $me")->fetchColumn();
-$completedCalls = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE doctor_id = $me AND status = 'completed'")->fetchColumn();
+$totalCalls = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE doctor_id = $me $inRange")->fetchColumn();
+$completedCalls = (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE doctor_id = $me $inRange AND status = 'completed'")->fetchColumn();
 $completedPct = $totalCalls ? round($completedCalls / $totalCalls * 100) : 0;
 
 $approvedRows = $pdo->query("
     SELECT state, ai_original_state FROM intake_calls
-    WHERE doctor_id = $me AND review_status = 'approved' AND ai_original_state != ''
+    WHERE doctor_id = $me $inRange AND review_status = 'approved' AND ai_original_state != ''
 ")->fetchAll(PDO::FETCH_ASSOC);
 
 $SECTION_KEYS = ['chief_complaint', 'history_of_present_illness', 'past_history', 'family_history', 'current_medication', 'drug_allergy'];
@@ -48,24 +49,24 @@ $callsPerDay = $pdo->query("
         SUM(CASE WHEN red_flags != '[]' THEN 1 ELSE 0 END) AS escalated,
         COUNT(*) AS total
     FROM intake_calls
-    WHERE doctor_id = $me AND date(created_at) >= date('now', '-$days days')
+    WHERE doctor_id = $me $inRange
     GROUP BY date(created_at)
     ORDER BY d
 ")->fetchAll(PDO::FETCH_ASSOC);
 $maxDayTotal = max(1, ...array_map(fn($r) => (int) $r['total'], $callsPerDay ?: [['total' => 0]]));
 
 $funnel = [
-    'Answered' => (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE doctor_id = $me AND status IN ('in_progress','completed')")->fetchColumn(),
-    'Complaint captured' => (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE doctor_id = $me AND json_extract(state, '$.chief_complaint.text') != '' AND json_extract(state, '$.chief_complaint.text') IS NOT NULL")->fetchColumn(),
+    'Answered' => (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE doctor_id = $me $inRange AND status IN ('in_progress','completed')")->fetchColumn(),
+    'Complaint captured' => (int) $pdo->query("SELECT COUNT(*) FROM intake_calls WHERE doctor_id = $me $inRange AND json_extract(state, '$.chief_complaint.text') != '' AND json_extract(state, '$.chief_complaint.text') IS NOT NULL")->fetchColumn(),
     'Full intake done' => $completedCalls,
     'Approved unchanged' => $unchangedApproved,
 ];
 $funnelMax = max(1, ...array_values($funnel));
 
-$languageMix = $pdo->query("SELECT language, COUNT(*) AS n FROM intake_calls WHERE doctor_id = $me GROUP BY language ORDER BY n DESC")->fetchAll(PDO::FETCH_ASSOC);
+$languageMix = $pdo->query("SELECT language, COUNT(*) AS n FROM intake_calls WHERE doctor_id = $me $inRange GROUP BY language ORDER BY n DESC")->fetchAll(PDO::FETCH_ASSOC);
 $languageTotal = max(1, array_sum(array_column($languageMix, 'n')));
 
-$redFlagRows = $pdo->query("SELECT red_flags FROM intake_calls WHERE doctor_id = $me AND red_flags != '[]'")->fetchAll(PDO::FETCH_ASSOC);
+$redFlagRows = $pdo->query("SELECT red_flags FROM intake_calls WHERE doctor_id = $me $inRange AND red_flags != '[]'")->fetchAll(PDO::FETCH_ASSOC);
 $redFlagCounts = [];
 foreach ($redFlagRows as $r) {
     foreach (json_decode($r['red_flags'], true) ?: [] as $flag) {

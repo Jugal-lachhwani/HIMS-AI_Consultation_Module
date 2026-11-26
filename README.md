@@ -44,10 +44,7 @@ The doctor stays in control. Nothing reaches the record until a human has review
 - **Confidence scoring**: each section is rated by how clearly the transcript supports it, shown as colour-coded bars.
 - **Drug-interaction check** on the final prescription, plus **documentation suggestions** such as "consider recording
   symptom duration".
-- **Save draft or final**, restore any past visit, **print or save as PDF**, **email a real PDF** to the patient, or
-  send an SMS summary.
-- **Voice commands** wired to the same actions as the on-screen buttons (start and stop recording, next section,
-  print, save, next patient).
+- **Save draft or final**, restore any past visit, **print or save as PDF**, **email a real PDF** to the patient.
 
 ### AI outbound intake calls (before the visit)
 

@@ -1,7 +1,7 @@
 <?php
 /**
  * /api/intake/log-event.php — audit trail for an intake call (whisper,
- * barge_in, mute, hold, red_flag_detected, notify_doctor, call_ended, ...).
+ * barge_in, hold, red_flag_detected, call_ended, ...).
  *
  * Called by the browser JS proactively when IT sends a control frame (not on
  * an echo from the server) — see /assets/js/intake-monitor.js.
@@ -35,8 +35,8 @@ if (!$stmt->fetch()) {
 
 $eventType = $_POST['event_type'] ?? '';
 $allowedEvents = [
-    'whisper', 'barge_in', 'mute', 'unmute', 'hold', 'resume',
-    'red_flag_detected', 'notify_doctor', 'call_ended', 'approved', 'discarded',
+    'whisper', 'barge_in', 'hold', 'resume',
+    'red_flag_detected', 'call_ended', 'approved', 'discarded',
 ];
 if (!in_array($eventType, $allowedEvents, true)) {
     respond(400, ['success' => false, 'error' => 'Invalid event_type']);
