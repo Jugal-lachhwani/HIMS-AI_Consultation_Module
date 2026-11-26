@@ -747,7 +747,6 @@
     var captionMap = {
       ready: {
         google_meet: 'Connect Google Meet, then tap the mic to start',
-        room: 'Recording starts when the patient joins',
       }[consultationMode] || 'Tap the mic to start the consultation',
       listening: 'Listening… speak naturally',
       paused: 'Recording paused',
@@ -766,7 +765,6 @@
     btnStop.disabled = !(next === 'listening' || next === 'paused');
 
     micBtn.setAttribute('aria-label', next === 'listening' ? 'Pause or stop recording' : 'Start recording');
-    document.dispatchEvent(new CustomEvent('hims:recording', { detail: next }));
   }
 
   function tick() {
@@ -824,7 +822,7 @@
     googleMeetButton.setAttribute('aria-pressed', connected ? 'true' : 'false');
     googleMeetStatus.dataset.state = state;
     googleMeetStatus.innerHTML = connected
-      ? 'Google Meet tab audio is connected. Start the recording to stream both voices.'
+      ? 'Google Meet tab audio is connected. Tap the mic to start the assistant.'
       : (isConnecting
         ? 'Choose the active Google Meet tab and enable <strong>Share tab audio</strong> in the browser prompt.'
         : 'Select the active Google Meet tab, then enable <strong>Share tab audio</strong> in the browser prompt.');
@@ -832,7 +830,7 @@
 
   function releaseGoogleMeet() {
     if (!googleMeetStream) return;
-    if (audioMixer) audioMixer.removeSource('google-meet');
+    if (audioMixer && audioMixer.setSource) audioMixer.setSource(1, null);
     if (googleMeetAudioTrack) googleMeetAudioTrack.onended = null;
     googleMeetStream.getTracks().forEach(function (track) { track.stop(); });
     googleMeetStream = null;
@@ -892,7 +890,7 @@
       googleMeetAudioTrack = audioTrack;
       googleMeetAudioTrack.onended = function () {
         if (!googleMeetStream) return;
-        if (audioMixer) audioMixer.removeSource('google-meet');
+        if (audioMixer && audioMixer.setSource) audioMixer.setSource(1, null);
         googleMeetStream.getVideoTracks().forEach(function (track) { track.stop(); });
         googleMeetStream = null;
         googleMeetAudioTrack = null;
@@ -900,7 +898,7 @@
         showToast('Google Meet tab audio sharing stopped');
         if (STATE === 'listening') pauseRecording();
       };
-      if (audioMixer) audioMixer.addSource('google-meet', googleMeetStream);
+      if (audioMixer && audioMixer.setSource) audioMixer.setSource(1, googleMeetStream);
       updateGoogleMeetUi();
     } catch (e) {
       updateGoogleMeetUi();
@@ -975,48 +973,41 @@
       return;
     }
 
-    var room = consultationMode === 'room' ? window.HimsRoom : null;
-    if (room && !room.patientStream()) {
-      showToast('Create a meeting link and admit the patient first');
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          sampleRate: wsSampleRate,
+          echoCancellation: true,
+          noiseSuppression: true,
+        },
+      });
+    } catch (e) {
+      showToast('Microphone access was denied — allow it in your browser to record');
       return;
-    }
-
-    // In the room the call already holds the microphone; it stays open after recording.
-    if (!room) {
-      try {
-        micStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            channelCount: 1,
-            sampleRate: wsSampleRate,
-            echoCancellation: true,
-            noiseSuppression: true,
-          },
-        });
-      } catch (e) {
-        showToast('Microphone access was denied — allow it in your browser to record');
-        return;
-      }
     }
 
     var AudioContextImpl = window.AudioContext || window.webkitAudioContext;
     audioCtx = new AudioContextImpl({ sampleRate: wsSampleRate });
-    var createAudio = room ? HimsWsStream.createPCM16Stereo : HimsWsStream.createPCM16Mixer;
+    // In a Google Meet the two voices stay apart (doctor: microphone, patient:
+    // Meet tab), so each line is labelled by who actually said it.
+    var twoSpeakers = consultationMode === 'google_meet';
+    var createAudio = twoSpeakers ? HimsWsStream.createPCM16Stereo : HimsWsStream.createPCM16Mixer;
     audioMixer = createAudio(audioCtx, function (int16) {
       if (!capturing || !wsSession) return;
       wsSession.sendPCM16(int16.buffer);
     });
-    if (room) {
-      audioMixer.setSource(0, room.localStream());   // Doctor
-      audioMixer.setSource(1, room.patientStream()); // Patient
+    if (twoSpeakers) {
+      audioMixer.setSource(0, micStream);        // Doctor
+      audioMixer.setSource(1, googleMeetStream); // Patient
     } else {
       audioMixer.addSource('microphone', micStream);
-      if (googleMeetStream) audioMixer.addSource('google-meet', googleMeetStream);
     }
     if (audioCtx.state === 'suspended') await audioCtx.resume();
 
     var liveUrl = new URL(aiWsUrl);
     liveUrl.searchParams.set('lang', langSelect.value);
-    if (room) liveUrl.searchParams.set('channels', '2');
+    if (twoSpeakers) liveUrl.searchParams.set('channels', '2');
     wsSession = HimsWsStream.createSession(liveUrl.toString(), {
       onStatus: handleWsStatus,
       onLive: handleWsLive,
@@ -1079,17 +1070,6 @@
   btnStop.addEventListener('click', function () {
     if (STATE === 'listening' || STATE === 'paused') stopRecording();
   });
-
-  // Used by meet-doctor.js to run the recorder as the assistant in the call.
-  window.HimsRecorder = {
-    state: function () { return STATE; },
-    start: startRecording,
-    pause: pauseRecording,
-    resume: resumeRecording,
-    setPatientAudio: function (stream) {
-      if (audioMixer && audioMixer.setSource) audioMixer.setSource(1, stream);
-    },
-  };
 
   updateGoogleMeetUi();
   if (googleMeetButton) googleMeetButton.addEventListener('click', connectGoogleMeet);

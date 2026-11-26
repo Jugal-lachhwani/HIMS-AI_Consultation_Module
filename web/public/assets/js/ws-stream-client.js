@@ -105,7 +105,7 @@
 
   /**
    * Two sources kept apart, as interleaved stereo PCM16: channel 0 and channel 1.
-   * Used by the online consultation room (doctor, patient).
+   * Used for Google Meet consultations (doctor, patient).
    */
   function createPCM16Stereo(audioContext, onPCM16) {
     var sources = {};

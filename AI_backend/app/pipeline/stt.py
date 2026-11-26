@@ -426,7 +426,7 @@ class SarvamStreamingSTT:
 
 
 # ---------------------------------------------------------------------------
-# Two speakers, one audio source each (online consultation room)
+# Two speakers, one audio source each (Google Meet consultation)
 # ---------------------------------------------------------------------------
 
 class TwoSpeakerSTT:

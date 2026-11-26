@@ -20,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = 'That patient record could not be found.';
         } else {
             $consultationMode = $_POST['consultation_mode'] ?? 'direct';
-            if (!in_array($consultationMode, ['direct', 'room', 'google_meet'], true)) {
+            if (!in_array($consultationMode, ['direct', 'google_meet'], true)) {
                 $consultationMode = 'direct';
             }
             $visitId = start_visit_for_patient($pdo, $patientId, (int) $_SESSION['doctor_id']);
@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = 'Please select a gender.';
         }
         $consultationMode = $_POST['consultation_mode'] ?? 'direct';
-        if (!in_array($consultationMode, ['direct', 'room', 'google_meet'], true)) {
+        if (!in_array($consultationMode, ['direct', 'google_meet'], true)) {
             $consultationMode = 'direct';
         }
 
@@ -138,11 +138,8 @@ require __DIR__ . '/../../includes/layout/auth-shell-head.php';
                   <button type="submit" name="consultation_mode" value="direct" class="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[var(--primary)] to-[var(--primary-dark)] text-white text-xs font-medium cursor-pointer hover:opacity-95">
                     Direct Consultation
                   </button>
-                  <button type="submit" name="consultation_mode" value="room" class="px-3.5 py-2 rounded-xl border border-[var(--primary)] text-[var(--primary)] text-xs font-medium cursor-pointer hover:bg-[var(--primary)]/10">
-                    Online Consultation
-                  </button>
-                  <button type="submit" name="consultation_mode" value="google_meet" class="text-[11px] text-[var(--text-muted)] underline cursor-pointer">
-                    Use Google Meet
+                  <button type="submit" name="consultation_mode" value="google_meet" class="px-3.5 py-2 rounded-xl border border-[var(--primary)] text-[var(--primary)] text-xs font-medium cursor-pointer hover:bg-[var(--primary)]/10">
+                    Google Meet Consultation
                   </button>
                 </div>
               </form>
@@ -184,8 +181,8 @@ require __DIR__ . '/../../includes/layout/auth-shell-head.php';
         <button type="submit" name="consultation_mode" value="direct" class="w-full py-2.5 rounded-xl bg-gradient-to-b from-[var(--primary)] to-[var(--primary-dark)] text-white font-medium text-sm cursor-pointer hover:opacity-95 transition-opacity">
           Register &amp; Direct Consultation
         </button>
-        <button type="submit" name="consultation_mode" value="room" class="w-full py-2.5 rounded-xl border border-[var(--primary)] text-[var(--primary)] font-medium text-sm cursor-pointer hover:bg-[var(--primary)]/10 transition-colors">
-          Register &amp; Online Consultation
+        <button type="submit" name="consultation_mode" value="google_meet" class="w-full py-2.5 rounded-xl border border-[var(--primary)] text-[var(--primary)] font-medium text-sm cursor-pointer hover:bg-[var(--primary)]/10 transition-colors">
+          Register &amp; Google Meet Consultation
         </button>
       </div>
     </form>

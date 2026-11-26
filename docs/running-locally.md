@@ -30,26 +30,20 @@ Multiple workers are needed because emailing a PDF makes a request back to the s
 - Signing in lands on the intake dashboard.
 - **Voice consultation** in the navigation opens the front desk (`/patients/select.php`); pick a patient to start a visit.
 
-## Online consultation room (doctor and patient video call)
+## Google Meet consultation
 
-The doctor picks a patient, chooses **Online Consultation**, creates a meeting link, sends it, and admits the
-patient. The AI assistant starts recording when they connect: the doctor's microphone and the patient's call audio
-are transcribed separately, so each line is labelled by who actually said it. Stopping the recording ends the
-meeting and produces the note.
+The call runs on Google Meet; the workspace only listens. Use desktop Chrome or Edge.
 
-Patients open the link on a separate server that serves only the join page, never sign-in or records:
+1. In **Voice consultation**, find or register the patient and choose **Google Meet Consultation**.
+2. Click **Start a new Google Meet**, send the meeting link to the patient and admit them in Meet.
+3. Back in the workspace, click **Connect Google Meet**, pick the Meet tab and keep **Share tab audio** on.
+4. Tap the mic. The doctor's microphone and the Meet tab audio are transcribed separately, so lines are labelled
+   Doctor and Patient. Tap **Stop** to produce the note.
 
-```bash
-php -c web/php.ini -S 127.0.0.1:9001 -t web/public web/guest-router.php
-MEET_PUBLIC_URL=http://127.0.0.1:9001 PHP_CLI_SERVER_WORKERS=4 php -c web/php.ini -S 127.0.0.1:9000 -t web/public
-```
+Wear headphones, or the patient's voice reaches the doctor's microphone and is labelled Doctor. Muting yourself
+in Meet does not mute the assistant: use **Pause**. Tell the patient that the consultation is being transcribed.
 
-(The second command replaces the one in step 2.)
-
-- That address only works on the same computer. For a patient elsewhere, put an HTTPS tunnel or reverse proxy in
-  front of **port 9001 only** and set `MEET_PUBLIC_URL` to its address. Browsers require HTTPS for the microphone.
-- Some mobile and corporate networks block direct calls. Set `MEET_ICE_SERVERS` to a JSON list that includes a
-  TURN relay for those.
+To test alone, join the meeting from a second Google account on a phone.
 
 ## Demo data without API keys
 

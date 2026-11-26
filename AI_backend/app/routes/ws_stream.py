@@ -41,7 +41,7 @@ async def stream_audio(websocket: WebSocket) -> None:
       - lang: spoken language for live STT, e.g. "hi-IN", "gu-IN", "en-IN" or
         "unknown" (auto-detect). Defaults to SARVAM_LANGUAGE.
 
-      - channels: "2" for the online consultation room — stereo audio with the
+      - channels: "2" for a Google Meet consultation — stereo audio with the
         doctor on the left channel and the patient on the right.
 
     Client sends:

@@ -9,10 +9,7 @@
           <h2 class="font-semibold text-sm"><?= $consultation_mode === 'direct' ? 'Voice Recording' : 'Online Consultation' ?></h2>
           <p class="text-[10px] text-[var(--text-muted)] mt-0.5">Clinical capture</p>
           <?php if ($consultation_mode === 'google_meet'): ?>
-            <p class="text-[10px] text-[var(--text-muted)] mt-0.5">Microphone + Google Meet tab audio</p>
-          <?php endif; ?>
-          <?php if ($consultation_mode === 'room'): ?>
-            <p class="text-[10px] text-[var(--text-muted)] mt-0.5">Video call with AI assistant</p>
+            <p class="text-[10px] text-[var(--text-muted)] mt-0.5">Google Meet with AI assistant</p>
           <?php endif; ?>
         </div>
       </div>
@@ -38,29 +35,19 @@
 
     <?php if ($consultation_mode === 'google_meet'): ?>
       <div class="google-meet-connect-card rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 mb-4 text-left">
+        <a href="https://meet.google.com/new" target="_blank" rel="noopener noreferrer" class="btn-secondary w-full justify-center py-2 text-xs mb-2">Start a new Google Meet</a>
+        <ol class="list-decimal pl-4 mb-2 text-[10px] text-[var(--text-muted)] leading-relaxed">
+          <li>Start the meeting, send its link to the patient and admit them in Meet.</li>
+          <li>Connect the Meet tab below and share its audio.</li>
+          <li>Tell the patient an AI assistant is taking notes, then tap the mic.</li>
+        </ol>
+        <p class="text-[10px] text-[var(--text-muted)] mb-2 leading-relaxed">Wear headphones, so the patient's voice is not picked up by your microphone.</p>
         <button id="btn-connect-google-meet" type="button" class="google-meet-connect-btn w-full py-2 text-xs" data-state="disconnected" aria-pressed="false">
           Connect Google Meet
         </button>
         <p id="google-meet-status" class="text-[10px] text-[var(--text-muted)] mt-2 leading-relaxed" data-state="disconnected" aria-live="polite">
           Select the active Google Meet tab, then enable <strong>Share tab audio</strong> in the browser prompt.
         </p>
-      </div>
-    <?php endif; ?>
-
-    <?php if ($consultation_mode === 'room'): ?>
-      <div id="meet-room-card" class="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 mb-4 text-left space-y-2">
-        <button id="btn-create-meeting" type="button" class="google-meet-connect-btn w-full py-2 text-xs">Create meeting link</button>
-        <div id="meet-link-row" class="flex gap-2" hidden>
-          <input id="meet-link" type="text" readonly aria-label="Meeting link" class="field-input py-1.5 text-[11px] min-w-0 flex-1">
-          <button id="btn-copy-meeting" type="button" class="btn-secondary px-3 py-1.5 text-[11px] shrink-0">Copy</button>
-        </div>
-        <div id="meet-room-stage" class="meet-stage" hidden>
-          <video id="meet-remote" autoplay playsinline></video>
-          <video id="meet-local" autoplay playsinline muted></video>
-        </div>
-        <button id="btn-admit-patient" type="button" class="google-meet-connect-btn w-full py-2 text-xs" hidden>Admit patient</button>
-        <button id="btn-mute-meeting" type="button" class="btn-secondary w-full justify-center py-1.5 text-[11px]" hidden>Mute my microphone</button>
-        <p id="meet-room-status" class="text-[10px] text-[var(--text-muted)] leading-relaxed" role="status" aria-live="polite">Create a link and send it to the patient. The AI assistant starts when they join.</p>
       </div>
     <?php endif; ?>
 
@@ -82,7 +69,7 @@
 
     <!-- Timer -->
     <p id="rec-timer" class="font-mono text-2xl font-semibold tabular-nums mb-1">00:00</p>
-    <p id="rec-caption" class="text-xs text-[var(--text-muted)] mb-4"><?= ['google_meet' => 'Connect Google Meet, then tap the mic to start', 'room' => 'Recording starts when the patient joins'][$consultation_mode] ?? 'Tap the mic to start the consultation' ?></p>
+    <p id="rec-caption" class="text-xs text-[var(--text-muted)] mb-4"><?= $consultation_mode === 'google_meet' ? 'Connect Google Meet, then tap the mic to start' : 'Tap the mic to start the consultation' ?></p>
 
     <!-- Waveform -->
     <div id="waveform" class="flex items-end justify-center gap-[3px] h-10 mb-5" aria-hidden="true">

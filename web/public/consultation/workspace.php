@@ -67,7 +67,7 @@ $previous_visits = $stmt->fetchAll(PDO::FETCH_ASSOC);
 $ai_ws_url = getenv('AI_WS_URL') ?: 'ws://127.0.0.1:8001/ws/stream';
 $ai_ws_sample_rate = getenv('AI_WS_SAMPLE_RATE') ?: '24000';
 $consultation_mode = $_SESSION['consultation_mode'] ?? 'direct';
-if (!in_array($consultation_mode, ['room', 'google_meet'], true)) {
+if ($consultation_mode !== 'google_meet') {
     $consultation_mode = 'direct';
 }
 
