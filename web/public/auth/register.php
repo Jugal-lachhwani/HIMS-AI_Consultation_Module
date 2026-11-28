@@ -4,7 +4,7 @@ require __DIR__ . '/../../includes/core/auth.php';
 require __DIR__ . '/../../includes/core/db.php';
 
 if (!empty($_SESSION['doctor_id'])) {
-    header('Location: /patients/select.php');
+    header('Location: /intake/dashboard.php');
     exit;
 }
 
@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         session_regenerate_id(true);
         $_SESSION['doctor_id'] = (int) $pdo->lastInsertId();
         unset($_SESSION['patient_id'], $_SESSION['visit_id']);
-        header('Location: /patients/select.php');
+        header('Location: /intake/dashboard.php');
         exit;
     }
 }
@@ -79,7 +79,7 @@ require __DIR__ . '/../../includes/layout/auth-shell-head.php';
   <?php if ($isFirstAccount): ?>
     <div class="alert-box mb-4">
       <?= icon('alert', 'w-4 h-4 shrink-0') ?>
-      <p>This is the first account on this install — it will become the clinic <strong>admin</strong> (manages doctors' access).</p>
+      <p>This is the first account on this install — it will become the clinic <strong>admin</strong> (telephony setup, agent script &amp; guardrails).</p>
     </div>
   <?php endif; ?>
 

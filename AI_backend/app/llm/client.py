@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from ..config import Settings
 from ..models.clinical import ClinicalExtraction
+from ..models.intake import IntakeExtraction
 from ..utils.tokens import estimate_tokens
 from .parser import parse_json_object, normalize_extraction, ParseError
 
@@ -215,6 +216,40 @@ class LLMClient:
 
         return extraction, metrics
 
+    async def extract_intake_full(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        label: str = "intake_full_extraction",
+    ) -> tuple[IntakeExtraction, dict[str, float]]:
+        """
+        Call the LLM and parse the result as a full IntakeExtraction (AI outbound
+        intake call — a narrower sibling of extract_full/ClinicalExtraction).
+        """
+        content, metrics = await self.call(messages, label=label)
+
+        try:
+            parsed = parse_json_object(content)
+        except ParseError as exc:
+            raise LLMError(str(exc)) from exc
+
+        # normalize_extraction only knows the 11 ClinicalExtraction section names, but it
+        # no-ops safely on keys it doesn't recognize (isinstance check), so calling it here
+        # still normalizes "items" for the 5 sections intake shares with the full schema —
+        # only current_medication misses that benefit.
+        normalized = normalize_extraction(parsed)
+
+        try:
+            extraction = IntakeExtraction.model_validate(normalized)
+        except ValidationError as exc:
+            logger.exception("[%s] Validation failed", label)
+            raise LLMError("LLM response did not match IntakeExtraction schema.") from exc
+
+        if self.settings.log_ai_json:
+            logger.info("[%s] Intake extraction JSON:\n%s", label, extraction.model_dump_json(indent=2))
+
+        return extraction, metrics
+
     async def extract_delta(
         self,
         messages: list[dict[str, str]],
@@ -273,6 +308,35 @@ class LLMClient:
 
         return raw, metrics
 
+    async def extract_red_flags(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        label: str = "red_flags",
+    ) -> tuple[list[dict[str, Any]], dict[str, float]]:
+        """
+        Call the LLM and parse the result as a red_flags list (AI outbound intake
+        call safety screen). Returns ([], metrics) if parsing fails or the response
+        is malformed — a broken red-flag check must never block the live call.
+        """
+        content, metrics = await self.call(messages, label=label)
+
+        try:
+            parsed = parse_json_object(content)
+        except ParseError as exc:
+            logger.warning("[%s] Could not parse red flags response: %s", label, exc)
+            return [], metrics
+
+        raw = parsed.get("red_flags", [])
+        if not isinstance(raw, list):
+            return [], metrics
+
+        if self.settings.log_ai_json:
+            import json
+            logger.info("[%s] Red flags:\n%s", label, json.dumps(raw, indent=2))
+
+        return raw, metrics
+
     async def extract_transcript_turns(
         self,
         messages: list[dict[str, str]],
@@ -301,3 +365,31 @@ class LLMClient:
             logger.info("[%s] New transcript turns:\n%s", label, json.dumps(raw, indent=2))
 
         return raw, metrics
+
+    async def generate_agent_turn(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        label: str = "agent_turn",
+    ) -> tuple[str, dict[str, float]]:
+        """
+        Plain-text generation (json_mode=False) — the AI intake agent's actual
+        spoken line for the current script step, given its instruction and the
+        transcript so far. Raises LLMError on failure (dynamic call playback
+        cannot proceed without an agent line — the caller decides how to degrade).
+        """
+        content, metrics = await self.call(messages, label=label, json_mode=False)
+        return content.strip(), metrics
+
+    async def generate_patient_turn(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        label: str = "patient_turn",
+    ) -> tuple[str, dict[str, float]]:
+        """
+        Plain-text generation (json_mode=False) — the LLM-simulated patient's
+        reply, given a short scenario description and the transcript so far.
+        """
+        content, metrics = await self.call(messages, label=label, json_mode=False)
+        return content.strip(), metrics

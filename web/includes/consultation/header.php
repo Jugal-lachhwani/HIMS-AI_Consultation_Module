@@ -48,7 +48,7 @@
     <div class="flex items-center gap-4 h-16">
 
       <!-- Brand -->
-      <a href="/patients/select.php" class="clinical-brand flex items-center gap-2.5 shrink-0">
+      <a href="/intake/dashboard.php" class="clinical-brand flex items-center gap-2.5 shrink-0">
         <div class="clinical-brand-mark w-9 h-9 rounded-xl text-white flex items-center justify-center shadow-card">
           <?= icon('hospital', 'w-5 h-5') ?>
         </div>
@@ -93,8 +93,8 @@
 
       <!-- Actions -->
       <div class="flex items-center gap-2 shrink-0">
-        <a href="/patients/select.php" class="hidden md:inline-flex items-center text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text)] px-2.5 py-1 rounded-full bg-[var(--surface-2)] hover:bg-[var(--border)] transition-colors">
-          &larr; Patients
+        <a href="/intake/dashboard.php" class="hidden md:inline-flex items-center text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text)] px-2.5 py-1 rounded-full bg-[var(--surface-2)] hover:bg-[var(--border)] transition-colors">
+          &larr; AI Intake Calls
         </a>
 
         <span id="autosave-indicator" class="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] px-2.5 py-1 rounded-full bg-[var(--surface-2)]">

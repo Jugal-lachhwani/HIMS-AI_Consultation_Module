@@ -21,6 +21,10 @@ from ..prompts.delta import build_delta_messages
 from ..prompts.system import get_system_prompt
 from ..prompts.interactions import build_interaction_messages
 from ..prompts.transcript import build_transcript_messages
+from ..prompts.intake_system import get_intake_system_prompt
+from ..prompts.red_flags import build_red_flag_messages
+from ..prompts.agent_turn import build_agent_turn_messages, build_consent_check_messages
+from ..prompts.patient_turn import build_patient_turn_messages
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +99,95 @@ class LLMProcessor:
             logger.error("Drug interaction check failed: %s", exc)
             return [], {}
 
+    async def process_intake_chunk(
+        self,
+        chunk_index: int,
+        transcript: str,
+        current_state: dict[str, Any],
+    ) -> tuple[dict[str, Any], dict[str, float]]:
+        """
+        AI outbound intake-call sibling of process_chunk(), scoped to the 6
+        intake-only sections (see models/intake.py, models/intake_state.py).
+
+        First chunk uses the intake-scoped full-extraction prompt; subsequent
+        chunks reuse _delta_update/build_delta_messages UNCHANGED — the delta
+        prompt only ever patches whatever keys are present in current_state,
+        so it works correctly against IntakeState's narrower shape with no
+        modification needed.
+        """
+        if not transcript.strip():
+            return {}, {}
+
+        if _is_empty_state(current_state):
+            logger.info("Intake chunk %d: empty state — running full extraction", chunk_index)
+            patch, metrics = await self._intake_full_extraction(chunk_index, transcript)
+        else:
+            logger.info("Intake chunk %d: running delta update", chunk_index)
+            patch, metrics = await self._delta_update(chunk_index, transcript, current_state)
+
+        return patch, metrics
+
+    async def check_red_flags(
+        self, transcript_turns: list[dict[str, Any]]
+    ) -> tuple[list[dict[str, Any]], dict[str, float]]:
+        """
+        Screen the intake call transcript so far for clinically urgent red flags.
+
+        Unlike check_drug_interactions (which only runs once at finalize), this
+        must run every chunk during a live intake call — the monitor screen needs
+        to raise the red-flag banner the moment one appears, not just in a
+        post-call summary.
+        """
+        if not transcript_turns:
+            return [], {}
+
+        messages = build_red_flag_messages(transcript_turns)
+
+        try:
+            flags, metrics = await self._client.extract_red_flags(
+                messages, label="intake_red_flags"
+            )
+            return flags, metrics
+        except LLMError as exc:
+            logger.error("Red flag check failed: %s", exc)
+            return [], {}
+
+    async def generate_agent_turn(
+        self,
+        step_instruction: str,
+        transcript_so_far: list[dict[str, Any]],
+        patient_name: str = "",
+        **context: str,
+    ) -> tuple[str, dict[str, float]]:
+        """
+        Dynamic-mode only (DynamicIntakeCallSession): the AI agent's actual spoken
+        line for the current script step, given the step's instruction. Raises
+        LLMError on failure — the caller (dynamic session) decides how to degrade,
+        since there's no sensible empty-string fallback for "what the agent says."
+        """
+        messages = build_agent_turn_messages(step_instruction, transcript_so_far, patient_name, **context)
+        return await self._client.generate_agent_turn(messages)
+
+    async def generate_patient_turn(
+        self,
+        scenario_text: str,
+        transcript_so_far: list[dict[str, Any]],
+        agent_question: str,
+        language: str = "English",
+    ) -> tuple[str, dict[str, float]]:
+        """Dynamic-mode only: the LLM-simulated patient's reply. Raises LLMError on failure."""
+        messages = build_patient_turn_messages(scenario_text, transcript_so_far, agent_question, language)
+        return await self._client.generate_patient_turn(messages)
+
+    async def check_consent(
+        self, transcript_so_far: list[dict[str, Any]]
+    ) -> tuple[bool, dict[str, float]]:
+        """Dynamic-mode only: True only if the patient clearly agreed to recording."""
+        answer, metrics = await self._client.generate_agent_turn(
+            build_consent_check_messages(transcript_so_far), label="consent_check"
+        )
+        return answer.strip().upper().startswith("GRANTED"), metrics
+
     async def structure_transcript_chunk(
         self, existing_turns: list[dict[str, Any]], new_chunk_transcript: str
     ) -> tuple[list[dict[str, Any]], dict[str, float]]:
@@ -152,6 +245,37 @@ class LLMProcessor:
             return patch, metrics
         except LLMError as exc:
             logger.error("Chunk %d full extraction failed: %s", chunk_index, exc)
+            return {}, {}
+
+    async def _intake_full_extraction(
+        self, chunk_index: int, transcript: str
+    ) -> tuple[dict[str, Any], dict[str, float]]:
+        """
+        Full extraction for the first chunk of an AI outbound intake call.
+        Mirrors _full_extraction() but against the intake-scoped prompt/schema.
+        """
+        messages = [
+            {"role": "system", "content": get_intake_system_prompt()},
+            {
+                "role": "user",
+                "content": (
+                    "AI intake call transcript begins:\n"
+                    f"{transcript.strip()}\n"
+                    "AI intake call transcript ends.\n\n"
+                    "Extract the structured intake JSON from this transcript only. "
+                    "Return the JSON object only."
+                ),
+            },
+        ]
+
+        try:
+            extraction, metrics = await self._client.extract_intake_full(
+                messages, label=f"intake_chunk_{chunk_index:02d}_full"
+            )
+            patch = extraction.model_dump()
+            return patch, metrics
+        except LLMError as exc:
+            logger.error("Intake chunk %d full extraction failed: %s", chunk_index, exc)
             return {}, {}
 
     async def _delta_update(

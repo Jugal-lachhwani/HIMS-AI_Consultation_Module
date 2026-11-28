@@ -5,7 +5,8 @@
 HIMS AI is a Health Information Management System (HIMS) with an ambient AI layer. It listens to the
 doctor-patient conversation, in Hindi, Gujarati, English or any other language Sarvam AI supports, and builds a
 structured, editable electronic health record entry live: chief complaint, history, examination and vitals,
-diagnosis with ICD-10 codes, investigations, prescription, advice and follow-up.
+diagnosis with ICD-10 codes, investigations, prescription, advice and follow-up. A second AI agent phones patients
+*before* the visit to collect intake information, so the doctor starts the consultation already informed.
 
 ![Consultation workspace](docs/screenshots/consultation-workspace.png)
 
@@ -24,6 +25,7 @@ Clinical documentation is the part of medicine nobody went to medical school for
 | Notes are finished after hours from memory, so details are lost and errors creep in | The note is built chunk by chunk during the consult and is ready for review when the patient leaves |
 | Free-text notes are inconsistent and hard to search or audit | Every consult lands in the same 11-section structure, with ICD-10 diagnosis codes and a typed medication table |
 | Multilingual consults are mentally translated, then typed in English | Hindi and Gujarati speech is transcribed and translated into clean English clinical text automatically |
+| Front-desk staff phone patients to ask the same intake questions | An AI agent runs the intake call, flags red flags like chest pain, and hands a draft to the doctor |
 | No signal on what to double-check | Per-section confidence scores and drug-interaction alerts point the doctor at what needs a second look |
 
 The doctor stays in control. Nothing reaches the record until a human has reviewed and saved it.
@@ -44,20 +46,34 @@ The doctor stays in control. Nothing reaches the record until a human has review
   symptom duration".
 - **Save draft or final**, restore any past visit, **print or save as PDF**, **email a real PDF** to the patient.
 
+### AI outbound intake calls (before the visit)
+
+- An AI agent places a call (**telephony is mocked** in this build) to gather chief complaint, history, current
+  medication and allergies.
+- **Doctor-authored scripts**: a script is a list of instructions, not lines. The LLM writes the real question for each
+  step within fixed safety guardrails, and always starts with identity and recording consent.
+- **Live monitor** with a step tracker, red-flag alerts and staff controls to whisper guidance, hold or take over.
+- **Red-flag triage**: chest pain, breathlessness, bleeding, stroke signs and suicidal intent raise a prioritised alert
+  and a task for staff.
+- **Doctor review before anything enters the record**: edit field by field, then approve into a visit or discard.
+- **Analytics** including the doctor edit rate, which measures how often and where doctors correct the AI.
+
 ### Hospital information system basics
 
 - Doctor and admin roles (the first account becomes admin), CSRF protection and password hashing.
-- Each account sees only its own patients and visits. Admins manage who has admin access but cannot open another
-  doctor's records.
+- Each account sees only its own patients, visits, intake calls and analytics. Admins manage clinic-wide settings
+  but cannot open another doctor's records.
 - Front-desk patient registration with generated UHIDs and visit numbers.
-- Per-patient visit history.
-- Admin page for doctors' access.
+- Per-patient timeline merging AI intake calls and visits, with medications and allergies carried forward.
+- Admin tools: agent script builder with draft and publish, voice and persona settings, telephony and access settings.
 
 ## See it
 
 | | |
 |---|---|
-| ![Print](docs/screenshots/consultation-print.png) **Consultation record**: print, PDF or email | |
+| ![Intake dashboard](docs/screenshots/intake-dashboard.png) **Front-desk dashboard**: live calls, requests waiting, review queue | ![Call review](docs/screenshots/intake-call-review.png) **Post-call review**: red-flag triage, confidence per field, edit and approve |
+| ![Analytics](docs/screenshots/intake-analytics.png) **Analytics**: completion, drop-off, language mix, doctor edit rate | ![Timeline](docs/screenshots/patient-timeline.png) **Patient timeline**: visits and AI calls in one place |
+| ![Agent builder](docs/screenshots/agent-config.png) **Agent script builder**: instructions, guardrails, publish | ![Print](docs/screenshots/consultation-print.png) **Consultation record**: print, PDF or email |
 
 ### From speech to structured note
 
@@ -141,12 +157,13 @@ You need PHP 8 with `pdo_sqlite`, and Python 3.11+. Chrome or Chromium is needed
 ```bash
 git clone https://github.com/Jugal-lachhwani/HIMS_AI_system.git
 cd HIMS_AI_system
-php web/scripts/seed_demo.php      # fictional doctors, patients, and a saved note
+php web/scripts/seed_demo.php      # fictional doctors, patients, a saved note and intake calls
 PHP_CLI_SERVER_WORKERS=4 php -c web/php.ini -S 127.0.0.1:9000 -t web/public
 ```
 
 Open <http://127.0.0.1:9000> and sign in as `anita.sharma@example.com` / `demo1234` (admin).
-Patient search, visit history and the saved consultation work. Live recording needs the backend below.
+Dashboard, call review, analytics, timeline and the saved consultation all work. Live recording and AI calls need the
+backend below.
 
 **Full stack with live AI.** In a second terminal:
 
@@ -173,12 +190,13 @@ On a fresh install the first account you register becomes the admin.
 .
 ├── web/                          PHP clinical workspace (the EHR)
 │   ├── public/                   Web root: only this folder is served
-│   │   ├── index.php             Redirects to patient selection (or login)
+│   │   ├── index.php             Redirects to the dashboard (or login)
 │   │   ├── auth/                 login, register, logout
-│   │   ├── patients/             select.php (front desk), timeline.php (visit history)
+│   │   ├── patients/             select.php (front desk), timeline.php
 │   │   ├── consultation/         workspace.php (live voice note), print.php (record / PDF source)
-│   │   ├── admin/                doctors.php (admin only)
-│   │   ├── api/                  AJAX endpoints, grouped: consultation/, admin/
+│   │   ├── intake/               dashboard, calls, call-monitor, call-review, queue, request-call, analytics
+│   │   ├── admin/                agent-config.php, telephony.php (admin only)
+│   │   ├── api/                  AJAX endpoints, grouped: consultation/, intake/, admin/
 │   │   └── assets/               css/ and js/ (WebSocket clients, recording, rendering)
 │   ├── includes/                 Server-side code kept outside the web root
 │   │   ├── core/                 db.php (schema), auth.php, icons.php, pdf.php
@@ -205,11 +223,12 @@ On a fresh install the first account you register becomes the admin.
 
 Stated plainly so nobody has to discover them:
 
+- **Telephony is mocked.** No real calls are placed. Scheduling only enqueues rows, and there is no background dialler.
 - **Single-clinic model.** Roles split admin from doctor, but any signed-in doctor can open any patient.
 - **No patient portal.** Patients are records a doctor looks up, not accounts.
 - **AI output is a draft.** Speech recognition and LLMs make mistakes, as the sample run shows. The review step is part
   of the design, not an optional extra.
-- **Not compliance-ready.** There is no encryption at rest, audit logging or
-  consent management. Treat it as a prototype, not a deployable HIPAA or DPDP system.
-- Ideas for next steps: per-doctor data scoping, FHIR export, and
+- **Not compliance-ready.** There is no encryption at rest, audit logging beyond intake-call events, or
+  consent-management beyond the call recording consent step. Treat it as a prototype, not a deployable HIPAA or DPDP system.
+- Ideas for next steps: real telephony provider, background dialler, per-doctor data scoping, FHIR export, and
   fine-grained audit logs.

@@ -2,7 +2,9 @@
   'use strict';
 
   /**
-   * Clinical-formatting helpers (confidence badges and bars) used by app.js.
+   * Shared clinical-formatting helpers used by app.js (main consultation UI)
+   * and the AI intake-call monitor/review pages, so confidence-badge/bar
+   * rendering has one source of truth instead of being duplicated per page.
    */
 
   function confidenceLevel(value) {
