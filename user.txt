@@ -1,0 +1,9 @@
+Name     │ Anita Sharma │
+├──────────┼──────────────┤
+│ Email    │ anita.sharma@example.com  │
+│ (login)  │ │
+├──────────┼──────────────┤
+│ Password │ Anita@Clinic2026 │
+│          │          │
+├──────────┼──────────────┤
+│ Role     │ Doctor

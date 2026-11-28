@@ -44,8 +44,9 @@ $clinicMinutesSaved = $completedCalls * 4; // illustrative estimate — ~4 min f
 
 $callsPerDay = $pdo->query("
     SELECT date(created_at) AS d,
-        SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
-        SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS no_answer,
+        SUM(CASE WHEN status = 'completed' AND red_flags = '[]' THEN 1 ELSE 0 END) AS completed,
+        SUM(CASE WHEN status = 'failed' AND red_flags = '[]' THEN 1 ELSE 0 END) AS no_answer,
+        SUM(CASE WHEN status NOT IN ('completed', 'failed') AND red_flags = '[]' THEN 1 ELSE 0 END) AS open_calls,
         SUM(CASE WHEN red_flags != '[]' THEN 1 ELSE 0 END) AS escalated,
         COUNT(*) AS total
     FROM intake_calls
@@ -125,6 +126,7 @@ require __DIR__ . '/../../includes/layout/app-shell-head.php';
           <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--accent-green)"></span>completed</span>
           <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--surface-2);border:1px solid var(--border)"></span>no answer</span>
           <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--accent-red)"></span>escalated</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--accent-amber)"></span>queued / in progress</span>
         </div>
       </div>
       <?php if (!$callsPerDay): ?>
@@ -136,12 +138,14 @@ require __DIR__ . '/../../includes/layout/app-shell-head.php';
               $completedH = round((int) $d['completed'] / $maxDayTotal * 100);
               $noAnswerH = round((int) $d['no_answer'] / $maxDayTotal * 100);
               $escalatedH = round((int) $d['escalated'] / $maxDayTotal * 100);
+              $openH = round((int) $d['open_calls'] / $maxDayTotal * 100);
             ?>
             <div class="flex-1 flex flex-col-reverse rounded-sm overflow-hidden" style="height:100%"
                  title="<?= htmlspecialchars($d['d']) ?>: <?= (int) $d['total'] ?> call(s)">
               <?php if ($completedH): ?><div style="height:<?= $completedH ?>%;background:var(--accent-green)"></div><?php endif; ?>
               <?php if ($noAnswerH): ?><div style="height:<?= $noAnswerH ?>%;background:var(--surface-2);border-top:1px solid var(--border)"></div><?php endif; ?>
               <?php if ($escalatedH): ?><div style="height:<?= $escalatedH ?>%;background:var(--accent-red)"></div><?php endif; ?>
+              <?php if ($openH): ?><div style="height:<?= $openH ?>%;background:var(--accent-amber)"></div><?php endif; ?>
             </div>
           <?php endforeach; ?>
         </div>

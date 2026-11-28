@@ -74,6 +74,7 @@ class Settings:
     # ------------------------------------------------------------------
     # STT decisions
     # ------------------------------------------------------------------
+    stt_provider: str           # sarvam | openai
     sarvam_api_key: str
     sarvam_language: str        # e.g. "hi-IN", "gu-IN", "en-IN" (BCP-47)
     sarvam_model: str           # e.g. "saaras:v3", "saarika:v2.5"
@@ -135,6 +136,7 @@ def load_settings() -> Settings:
         bit_depth=_int_env("BIT_DEPTH", 16),
 
         # STT
+        stt_provider=os.getenv("STT_PROVIDER", "sarvam").strip().lower(),
         sarvam_api_key=os.getenv("SARVAM_API_KEY", "").strip(),
         sarvam_language=(os.getenv("SARVAM_LANGUAGE") or os.getenv("SARVAM_LANGUAGE_CODE") or "hi-IN").strip(),
         sarvam_model=os.getenv("SARVAM_MODEL", "saaras:v3").strip(),

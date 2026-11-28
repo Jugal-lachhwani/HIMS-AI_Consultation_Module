@@ -16,6 +16,7 @@ import logging
 from typing import Any
 
 from ..llm.client import LLMClient, LLMError
+from ..llm.parser import ParseError, normalize_extraction, parse_json_object
 from ..models.clinical import ClinicalExtraction
 from ..prompts.delta import build_delta_messages
 from ..prompts.system import get_system_prompt
@@ -27,6 +28,22 @@ from ..prompts.agent_turn import build_agent_turn_messages, build_consent_check_
 from ..prompts.patient_turn import build_patient_turn_messages
 
 logger = logging.getLogger(__name__)
+
+SINGLE_PASS_ADDENDUM = """
+
+==================================================
+ADDITIONAL TOP-LEVEL KEYS
+==================================================
+
+In the same JSON object also return:
+- "drug_interactions": well-established interactions between pairs of medicines named in
+  the transcript, as [{"drug_a": "", "drug_b": "", "severity": "minor|moderate|major",
+  "description": ""}]. Use [] if none.
+- "transcript_turns": the whole conversation translated to English, split by speaker, as
+  [{"speaker": "Doctor", "text": ""}, {"speaker": "Patient", "text": ""}].
+
+To keep the reply short, return "suggestions": [] in every section.
+"""
 
 
 class LLMProcessor:
@@ -209,6 +226,35 @@ class LLMProcessor:
         except LLMError as exc:
             logger.error("Transcript structuring failed: %s", exc)
             return [], {}
+
+    async def document_recording(
+        self, transcript: str
+    ) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, float]]:
+        """
+        One LLM call for a whole uploaded recording: clinical report, drug
+        interactions and speaker-labeled English transcript. Raises LLMError on failure.
+        """
+        messages = [
+            {"role": "system", "content": get_system_prompt(self._prompt_version) + SINGLE_PASS_ADDENDUM},
+            {
+                "role": "user",
+                "content": (
+                    "Doctor consultation transcript begins:\n"
+                    f"{transcript.strip()}\n"
+                    "Doctor consultation transcript ends.\n\n"
+                    "Write all values in English. Return the JSON object only."
+                ),
+            },
+        ]
+        content, metrics = await self._client.call(messages, label="single_pass_documentation")
+        try:
+            parsed = normalize_extraction(parse_json_object(content))
+            report = ClinicalExtraction.model_validate(parsed).model_dump()
+        except (ParseError, ValueError) as exc:
+            raise LLMError(f"The AI reply was not a valid report: {exc}") from exc
+
+        report["drug_interactions"] = parsed.get("drug_interactions") or []
+        return report, parsed.get("transcript_turns") or [], metrics
 
     # ------------------------------------------------------------------
     # Private

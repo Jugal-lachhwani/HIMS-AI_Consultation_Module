@@ -66,6 +66,7 @@ require __DIR__ . '/../../includes/layout/app-shell-head.php';
           Script: <strong><?= $published ? 'v' . (int) $published['version'] . ' (published)' : 'fixed demo script (no published script)' ?></strong>
           — edit in <a href="/admin/agent-config.php" class="text-[var(--primary)]">Agent Configuration</a>.
         </p>
+        <div class="hidden">
         <label class="text-[11px] uppercase tracking-wide text-[var(--text-muted)] mb-1 block">Language</label>
         <select name="language" class="field-input">
           <option value="en-IN">English</option>
@@ -73,6 +74,7 @@ require __DIR__ . '/../../includes/layout/app-shell-head.php';
           <option value="gu-IN">Gujarati</option>
           <option value="mr-IN">Marathi</option>
         </select>
+        </div>
       </div>
 
       <!-- 3. When -->

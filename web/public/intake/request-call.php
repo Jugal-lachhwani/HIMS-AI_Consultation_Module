@@ -78,7 +78,7 @@ require __DIR__ . '/../../includes/layout/app-shell-head.php';
                   <label class="text-[10px] uppercase tracking-wide text-[var(--text-muted)] mb-1 block">When</label>
                   <input type="text" name="preferred_time" class="field-input !py-1.5 !text-[12px]" placeholder="e.g. Before 11:30">
                 </div>
-                <div>
+                <div class="hidden">
                   <label class="text-[10px] uppercase tracking-wide text-[var(--text-muted)] mb-1 block">Language</label>
                   <select name="language" class="field-input !py-1.5 !text-[12px]">
                     <option value="en-IN">English</option>

@@ -85,7 +85,7 @@
       $navItems = [
         ['href' => '/intake/dashboard.php', 'label' => 'Dashboard'],
         ['href' => '/intake/calls.php', 'label' => 'Calls'],
-        ['href' => '/intake/queue.php', 'label' => 'Queue'],
+        // ['href' => '/intake/queue.php', 'label' => 'Queue'],
         ['href' => '/intake/analytics.php', 'label' => 'Analytics'],
       ];
       if (($doctor['role'] ?? 'doctor') === 'admin') {

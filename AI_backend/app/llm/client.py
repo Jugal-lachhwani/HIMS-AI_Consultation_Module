@@ -37,6 +37,7 @@ _PROVIDER_BASE_URLS: dict[str, str | None] = {
     "nvidia": "https://integrate.api.nvidia.com/v1",
     "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/",
     "groq": "https://api.groq.com/openai/v1",
+    "sarvam": "https://api.sarvam.ai/v1",
 }
 
 
@@ -56,13 +57,14 @@ def _resolve_api_key(settings: Settings) -> str:
         "gemini": settings.gemini_api_key,
         "groq": settings.groq_api_key,
         "ollama": "ollama",
+        "sarvam": settings.sarvam_api_key,
     }
     return key_map.get(provider, "sk-dummy") or "sk-dummy"
 
 
 def _supports_json_mode(provider: str) -> bool:
     """Providers that support response_format={"type": "json_object"}."""
-    return provider.lower() not in ("ollama", "groq")
+    return provider.lower() not in ("ollama", "groq", "sarvam")
 
 
 # ---------------------------------------------------------------------------
@@ -141,6 +143,11 @@ class LLMClient:
         }
         if json_mode and _supports_json_mode(provider):
             kwargs["response_format"] = {"type": "json_object"}
+
+        if provider == "sarvam":
+            # No reasoning pass (much faster), and room for a full report in one reply.
+            kwargs["max_tokens"] = 4096
+            kwargs["extra_body"] = {"reasoning_effort": None}
 
         try:
             logger.debug("[%s] Sending request to LLM", label)

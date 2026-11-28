@@ -41,6 +41,8 @@ from ..pipeline.stt import create_stt
 
 logger = logging.getLogger(__name__)
 
+UPLOAD_TIMEOUT_SECONDS = 120.0
+
 
 class Session:
     """
@@ -88,6 +90,8 @@ class Session:
         )
         self.stt = create_stt(
             api_key=settings.sarvam_api_key,
+            provider=settings.stt_provider,
+            openai_api_key=settings.openai_api_key,
             language=language or settings.sarvam_language,
             model=settings.sarvam_model,
             sample_rate=settings.sample_rate,
@@ -142,6 +146,10 @@ class Session:
         """
         await self._send_status(f"Session started. run_id={self.run_id}")
 
+        if self.source == "upload":
+            await self._run_upload()
+            return
+
         # Open the persistent streaming STT connection for this session's lifetime.
         # Batch STT (file uploads) has no persistent connection to open.
         if self.is_streaming_stt:
@@ -175,6 +183,51 @@ class Session:
 
         # Cleanup
         await self.stt.close()
+
+    # ------------------------------------------------------------------
+    # Uploaded recordings: transcribe once, document once
+    # ------------------------------------------------------------------
+
+    async def _run_upload(self) -> None:
+        """
+        Collect the whole recording, then produce the report with a single LLM call,
+        within UPLOAD_TIMEOUT_SECONDS.
+        """
+        audio = bytearray()
+        try:
+            while True:
+                message = await self.ws.receive()
+                if message.get("type") == "websocket.disconnect":
+                    return
+                if message.get("bytes"):
+                    audio.extend(message["bytes"])
+                elif message.get("text") and '"end"' in message["text"]:
+                    break
+
+            await asyncio.wait_for(self._document_upload(bytes(audio)), timeout=UPLOAD_TIMEOUT_SECONDS)
+        except asyncio.TimeoutError:
+            await self._send_error("Report generation took longer than 2 minutes. Please try again.")
+        except Exception as exc:
+            logger.exception("[run=%s] Upload processing failed", self.run_id)
+            await self._send_error(str(exc))
+        finally:
+            await self.stt.close()
+
+    async def _document_upload(self, audio: bytes) -> None:
+        await self._send_status("Transcribing audio...")
+        transcript = await self.stt.transcribe(audio)
+        self._record_stt_usage()
+        if not transcript:
+            raise RuntimeError("Could not transcribe the audio. Check the internet connection and try again.")
+
+        await self._send_status("Generating report...")
+        report, turns, metrics = await self.processor.document_recording(transcript)
+        self._record_usage("single_pass_documentation", metrics)
+        self.transcript_turns = turns
+        report["transcript_turns"] = turns
+        report["_usage"] = self._usage_snapshot(final=True)
+        self.logger.log_final(report)
+        await self._send_final(report)
 
     # ------------------------------------------------------------------
     # Receive loop

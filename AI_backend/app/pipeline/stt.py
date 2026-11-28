@@ -93,7 +93,7 @@ class SarvamSTT:
         self.channels = channels
         self.bit_depth = bit_depth
         self._client = httpx.AsyncClient(
-            timeout=60.0,
+            timeout=90.0,
             headers={"api-subscription-key": api_key},
         )
         logger.info(
@@ -149,7 +149,11 @@ class SarvamSTT:
             return ""
 
         wav_bytes = _wrap_pcm_in_wav(pcm_segment, self.sample_rate, self.channels, self.bit_depth)
-        files = {"file": ("chunk.wav", wav_bytes, "audio/wav")}
+        mp3_bytes = await _compress_to_mp3(wav_bytes)
+        if mp3_bytes:
+            files = {"file": ("chunk.mp3", mp3_bytes, "audio/mpeg")}
+        else:
+            files = {"file": ("chunk.wav", wav_bytes, "audio/wav")}
         data = {"model": self.model, "language_code": self.language}
 
         try:
@@ -437,14 +441,17 @@ class TwoSpeakerSTT:
     Utterances from both are collected in one list, in the order received.
     """
 
-    def __init__(self, api_key: str, language: str, model: str, sample_rate: int) -> None:
+    def __init__(
+        self, api_key: str, language: str, model: str, sample_rate: int,
+        stream_class: type | None = None,
+    ) -> None:
         self._segments: list[str] = []
+        shared = {"api_key": api_key, "language": language, "sample_rate": sample_rate,
+                  "segments": self._segments}
+        if stream_class is None:
+            stream_class, shared["model"] = SarvamStreamingSTT, model
         self._doctor, self._patient = (
-            SarvamStreamingSTT(
-                api_key=api_key, language=language, model=model,
-                sample_rate=sample_rate, speaker=speaker, segments=self._segments,
-            )
-            for speaker in ("Doctor", "Patient")
+            stream_class(speaker=speaker, **shared) for speaker in ("Doctor", "Patient")
         )
 
     async def connect(self, on_transcript: Callable[[], Awaitable[None]] | None = None) -> None:
@@ -504,7 +511,9 @@ def create_stt(
     channels: int = 1,
     bit_depth: int = 16,
     mode: str = "streaming",
-) -> SarvamStreamingSTT | TwoSpeakerSTT | SarvamSTT | NullSTT:
+    provider: str = "sarvam",
+    openai_api_key: str = "",
+) -> STTAdapter:
     """
     Return the Sarvam STT adapter matching `mode`, or NullSTT if no API key is set
     (allows the pipeline to run, with placeholder text, even without Sarvam).
@@ -520,6 +529,15 @@ def create_stt(
         would either race ahead of ingestion or block for minutes waiting for a
         huge backlog to be processed. Batch REST has no such pacing requirement.
     """
+    if provider == "openai":
+        from .openai_stt import OpenAILiveSTT, OpenAISTT
+
+        if mode == "batch":
+            return OpenAISTT(openai_api_key, language, sample_rate)
+        if mode == "two_speaker":
+            return TwoSpeakerSTT(openai_api_key, language, "", sample_rate, stream_class=OpenAILiveSTT)
+        return OpenAILiveSTT(openai_api_key, language, sample_rate)
+
     if not api_key:
         logger.warning("SARVAM_API_KEY not set — using NullSTT (no real transcription)")
         return NullSTT()
@@ -552,6 +570,25 @@ def create_stt(
 # ---------------------------------------------------------------------------
 # WAV header helper (shared)
 # ---------------------------------------------------------------------------
+
+async def _compress_to_mp3(wav_bytes: bytes) -> bytes:
+    """
+    Shrink a WAV clip to 16 kHz 32 kbps MP3 (about 12x smaller) so it uploads in time
+    on a slow connection. Returns empty bytes if ffmpeg is unavailable or fails.
+    """
+    try:
+        process = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-loglevel", "error", "-i", "pipe:0",
+            "-ar", "16000", "-b:a", "24k", "-f", "mp3", "pipe:1",
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+        )
+        output, _ = await process.communicate(wav_bytes)
+    except OSError as exc:
+        logger.warning("ffmpeg unavailable, sending WAV: %s", exc)
+        return b""
+    return output if process.returncode == 0 else b""
+
 
 def _wrap_pcm_in_wav(
     pcm_bytes: bytes,
