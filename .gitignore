@@ -1,6 +1,6 @@
 # Secrets / local config
 .env
-AI_backend/.env
+backend/.env
 web/config/smtp-config.php
 
 # Local database (created on first request by web/includes/core/db.php)
@@ -13,9 +13,9 @@ web/data/pdf-secret.key
 __pycache__/
 *.pyc
 .pytest_cache/
-AI_backend/.logs/
-AI_backend/.results/
-AI_backend/results/
+backend/.logs/
+backend/.results/
+backend/results/
 
 # Run artefacts
 *.log
