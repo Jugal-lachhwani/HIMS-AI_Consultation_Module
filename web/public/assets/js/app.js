@@ -1202,14 +1202,20 @@
     var liveUrl = new URL(aiWsUrl);
     liveUrl.searchParams.set('lang', langSelect.value);
     if (twoSpeakers) liveUrl.searchParams.set('channels', '2');
-    wsSession = HimsWsStream.createSession(liveUrl.toString(), {
-      onStatus: handleWsStatus,
-      onLive: handleWsLive,
-      onInterim: handleWsInterim,
-      onFinal: handleWsFinal,
-      onError: handleWsError,
-      onOpen: function () { clearTimeout(connectTimeout); },
-      onClose: handleWsClose,
+    // Events from a socket that is no longer the current one (e.g. the previous
+    // consultation's socket closing late) must not touch the new recording.
+    var thisSession = null;
+    function current(fn) {
+      return function (arg) { if (wsSession === thisSession) fn(arg); };
+    }
+    thisSession = wsSession = HimsWsStream.createSession(liveUrl.toString(), {
+      onStatus: current(handleWsStatus),
+      onLive: current(handleWsLive),
+      onInterim: current(handleWsInterim),
+      onFinal: current(handleWsFinal),
+      onError: current(handleWsError),
+      onOpen: current(function () { clearTimeout(connectTimeout); }),
+      onClose: current(handleWsClose),
     });
 
     // If the socket is not open shortly, tell the user instead of letting the timer run.
