@@ -838,6 +838,8 @@
     micBtn.setAttribute('aria-label', next === 'listening' ? 'Pause or stop recording' : 'Start recording');
   }
 
+  var connectTimeout = null;
+
   function tick() {
     seconds += 1;
     var m = Math.floor(seconds / 60).toString().padStart(2, '0');
@@ -1120,19 +1122,35 @@
     wsSession = null;
   }
 
-  function handleWsError(data) {
-    showToast(data && data.message ? data.message : 'AI backend error');
+  // Stop everything after a failed/dropped connection so the timer and mic
+  // never keep running with nothing listening on the other end.
+  function abortRecording(message) {
+    clearInterval(timerInterval);
+    clearTimeout(connectTimeout);
+    capturing = false;
     teardownAudioGraph();
     releaseGoogleMeet();
-    capturing = false;
+    langSelect.disabled = false;
+    var s = wsSession;
     wsSession = null;
+    if (s) s.close();
+    seconds = 0;
+    timerEl.textContent = '00:00';
+    setGenerateStatus('');
+    resetTranscriptLive();
+    transcriptPlaceholder.classList.remove('hidden');
     setState('ready');
+    showToast(message);
+  }
+
+  function handleWsError(data) {
+    if (STATE === 'completed') return;
+    abortRecording(data && data.message ? data.message : 'AI backend error');
   }
 
   function handleWsClose() {
-    if (STATE === 'processing') {
-      showToast('Connection to AI backend closed unexpectedly');
-      setState('ready');
+    if (STATE === 'listening' || STATE === 'paused' || STATE === 'processing') {
+      abortRecording('Connection to AI backend closed unexpectedly');
     }
     wsSession = null;
   }
@@ -1190,11 +1208,22 @@
       onInterim: handleWsInterim,
       onFinal: handleWsFinal,
       onError: handleWsError,
+      onOpen: function () { clearTimeout(connectTimeout); },
       onClose: handleWsClose,
     });
 
+    // If the socket is not open shortly, tell the user instead of letting the timer run.
+    clearTimeout(connectTimeout);
+    var connectingSession = wsSession;
+    connectTimeout = setTimeout(function () {
+      if (wsSession === connectingSession && connectingSession && !connectingSession.isOpen()) {
+        abortRecording("Can't reach the AI server. Please try again.");
+      }
+    }, 5000);
+
     capturing = true;
     setState('listening');
+    clearInterval(timerInterval);
     timerInterval = setInterval(tick, 1000);
     transcriptPlaceholder.classList.add('hidden');
     resetTranscriptLive();
@@ -1225,6 +1254,7 @@
   function resumeRecording() {
     capturing = true;
     setState('listening');
+    clearInterval(timerInterval);
     timerInterval = setInterval(tick, 1000);
   }
 

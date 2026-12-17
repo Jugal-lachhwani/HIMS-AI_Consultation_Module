@@ -210,6 +210,8 @@
         var buf = arrayBufferOrInt16.buffer || arrayBufferOrInt16;
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(buf);
+        } else if (ws.readyState === WebSocket.CLOSING || ws.readyState === WebSocket.CLOSED) {
+          return; // never queue audio for a dead socket
         } else {
           sendQueue.push(buf);
         }
@@ -229,6 +231,9 @@
       },
       close: function () {
         try { ws.close(); } catch (e) { /* already closed */ }
+      },
+      isOpen: function () {
+        return ws.readyState === WebSocket.OPEN;
       },
       bufferedAmount: function () {
         return ws.bufferedAmount;
