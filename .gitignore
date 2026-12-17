@@ -35,3 +35,5 @@ dynamic_intake_result_*.json
 
 # Personal working notes
 docs/notes/
+.claude
+Claude.md
